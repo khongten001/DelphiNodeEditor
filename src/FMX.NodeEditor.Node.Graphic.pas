@@ -23,7 +23,6 @@ type
   TBitmapPrintNode = class(TExecutableNode)
   private
     FValuePin: TNodePin;
-    FExecIn: TNodePin;
   protected
     FExecutedValue: IBitmapNodeObject;
   public
@@ -38,7 +37,6 @@ type
   private
     FValuePin: TNodePin;
     FFileName: TNodePin;
-    FExecIn: TNodePin;
   public
     procedure SetupPins; override;
     constructor Create; override;
@@ -49,8 +47,6 @@ type
   private
     FValueOut: TNodePin;
     FValueIn: TNodePin;
-    FExecIn: TNodePin;
-    FExecOut: TNodePin;
     FResult: IBitmapNodeObject;
     FFilter: TFilter;
   protected
@@ -311,8 +307,7 @@ begin
   inherited;
   CreateFilter;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValueIn := AddInputPin('Original', TNodeValueKind.Bitmap, False, TPinKind.Data);
   FValueOut := AddOutputPin('Result', TNodeValueKind.Bitmap, False, TPinKind.Data);
 
@@ -524,6 +519,7 @@ begin
   inherited;
   var Value := NodeValueToBitmapDef(AContext.GetInputValue(FValuePin), nil);
   FExecutedValue := Value;
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure TBitmapPrintNode.Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom, OffsetX, OffsetY: Double; Opacity: Single);
@@ -549,7 +545,7 @@ procedure TBitmapPrintNode.SetupPins;
 begin
   inherited;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValuePin := AddInputPin('Value', TNodeValueKind.Bitmap, False, TPinKind.Data);
 end;
 
@@ -575,13 +571,14 @@ begin
   if (Value = nil) or Value.GetIsEmpty then
     Exit;
   Value.GetBitmap.SaveToFile(FileName);
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure TBitmapSaveToFileNode.SetupPins;
 begin
   inherited;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValuePin := AddInputPin('Value', TNodeValueKind.Bitmap, False, TPinKind.Data);
   FFileName := AddInputPin('FileName', TNodeValueKind.String, False, TPinKind.Data);
 

@@ -8,13 +8,6 @@ uses
   FMX.NodeEditor.Executor.Runtime, FMX.NodeEditor.Graph;
 
 type
-  TExecMathNode = class(TExecutableNode)
-  protected
-    FExecIn: TNodePin;
-    FExecOut: TNodePin;
-    procedure AddExecPins;
-  end;
-
   TIntConstNode = class(TExecutableNode)
   private
     FValueOut: TNodePin;
@@ -101,7 +94,6 @@ type
 
   TSetVariableNode = class(TExecutableNode)
   private
-    FExecIn, FExecOut: TNodePin;
     FNamePin, FValuePin: TNodePin;
   protected
   public
@@ -112,7 +104,6 @@ type
 
   TGetVariableNode = class(TExecutableNode)
   private
-    FExecIn, FExecOut: TNodePin;
     FNamePin: TNodePin;
     FValueOut: TNodePin;
   protected
@@ -122,7 +113,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TAddExecNode = class(TExecMathNode)
+  TAddExecNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -132,7 +123,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TSubExecNode = class(TExecMathNode)
+  TSubExecNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -142,7 +133,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TMulExecNode = class(TExecMathNode)
+  TMulExecNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -152,7 +143,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TDivExecNode = class(TExecMathNode)
+  TDivExecNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -162,7 +153,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TModExecNode = class(TExecMathNode)
+  TModExecNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -172,7 +163,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TPowExecNode = class(TExecMathNode)
+  TPowExecNode = class(TExecutableNode)
   private
     FBasePin, FExpPin, FResult: TNodePin;
   protected
@@ -182,7 +173,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TNegativeExecNode = class(TExecMathNode)
+  TNegativeExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -192,7 +183,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TSinExecNode = class(TExecMathNode)
+  TSinExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -202,7 +193,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TCosExecNode = class(TExecMathNode)
+  TCosExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -212,7 +203,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TTanExecNode = class(TExecMathNode)
+  TTanExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -222,7 +213,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TSqrtExecNode = class(TExecMathNode)
+  TSqrtExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -232,7 +223,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TAbsExecNode = class(TExecMathNode)
+  TAbsExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -242,7 +233,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TLogExecNode = class(TExecMathNode)
+  TLogExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -252,7 +243,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TLnExecNode = class(TExecMathNode)
+  TLnExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -262,7 +253,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TFloorExecNode = class(TExecMathNode)
+  TFloorExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -272,7 +263,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TCeilExecNode = class(TExecMathNode)
+  TCeilExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -282,7 +273,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TRoundExecNode = class(TExecMathNode)
+  TRoundExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -292,7 +283,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TGreaterNode = class(TExecMathNode)
+  TGreaterNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -302,7 +293,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TGreaterOrEqualNode = class(TExecMathNode)
+  TGreaterOrEqualNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -312,7 +303,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TLessOrEqualNode = class(TExecMathNode)
+  TLessOrEqualNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -322,7 +313,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TLessNode = class(TExecMathNode)
+  TLessNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -332,7 +323,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TEqualNode = class(TExecMathNode)
+  TEqualNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -342,7 +333,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TNotEqualNode = class(TExecMathNode)
+  TNotEqualNode = class(TExecutableNode)
   private
     FA, FB, FResult: TNodePin;
   protected
@@ -352,7 +343,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TNotExecNode = class(TExecMathNode)
+  TNotExecNode = class(TExecutableNode)
   private
     FValuePin, FResult: TNodePin;
   protected
@@ -362,7 +353,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TAndExecNode = class(TExecMathNode)
+  TAndExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -372,7 +363,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TNotAndExecNode = class(TExecMathNode)
+  TNotAndExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -382,7 +373,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TOrExecNode = class(TExecMathNode)
+  TOrExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -392,7 +383,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TNotOrExecNode = class(TExecMathNode)
+  TNotOrExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -402,7 +393,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TXOrExecNode = class(TExecMathNode)
+  TXOrExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -412,7 +403,7 @@ type
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
-  TXNotOrExecNode = class(TExecMathNode)
+  TXNotOrExecNode = class(TExecutableNode)
   private
     FAPin, FBPin, FResult: TNodePin;
   protected
@@ -424,7 +415,6 @@ type
 
   TIsPrimeFlagNode = class(TExecutableNode)
   private
-    FExecIn, FExecOut: TNodePin;
     FIndexPin: TNodePin;
     FValueOut: TNodePin;
   protected
@@ -436,7 +426,6 @@ type
 
   TSetPrimeFlagNode = class(TExecutableNode)
   private
-    FExecIn, FExecOut: TNodePin;
     FIndexPin, FValuePin: TNodePin;
   protected
   public
@@ -447,7 +436,6 @@ type
 
   TCollectPrimeNode = class(TExecutableNode)
   private
-    FExecIn, FExecOut: TNodePin;
     FPrimePin: TNodePin;
     FListOut: TNodePin;
   protected
@@ -460,14 +448,6 @@ type
 procedure RegisterEngineeringNodes(ARegistry: TNodeRegistry);
 
 implementation
-
-{ TExecMathNode }
-
-procedure TExecMathNode.AddExecPins;
-begin
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
-end;
 
 { TIntRandomNode }
 
@@ -774,10 +754,9 @@ end;
 procedure TSetVariableNode.SetupPins;
 begin
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FNamePin := AddInputPin('Name', TNodeValueKind.string, False, TPinKind.Data);
   FValuePin := AddInputPin('Value', TNodeValueKind.Null, True, TPinKind.Data);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
 
   if FindValue('Name') = nil then
   begin
@@ -810,9 +789,8 @@ end;
 procedure TGetVariableNode.SetupPins;
 begin
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FNamePin := AddInputPin('Name', TNodeValueKind.string, False, TPinKind.Data);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
   FValueOut := AddOutputPin('Value', TNodeValueKind.Null, True, TPinKind.Data);
 
   if FindValue('Name') = nil then
@@ -1740,9 +1718,8 @@ end;
 procedure TIsPrimeFlagNode.SetupPins;
 begin
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FIndexPin := AddInputPin('Index', TNodeValueKind.Integer, False, TPinKind.Data);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
   FValueOut := AddOutputPin('IsPrime', TNodeValueKind.Boolean, False, TPinKind.Data);
 
   if FindValue('Index') = nil then
@@ -1779,10 +1756,9 @@ end;
 procedure TSetPrimeFlagNode.SetupPins;
 begin
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FIndexPin := AddInputPin('Index', TNodeValueKind.Integer, False, TPinKind.Data);
   FValuePin := AddInputPin('Value', TNodeValueKind.Boolean, False, TPinKind.Data);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
 
   if FindValue('Index') = nil then
   begin
@@ -1824,9 +1800,8 @@ end;
 procedure TCollectPrimeNode.SetupPins;
 begin
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FPrimePin := AddInputPin('Prime', TNodeValueKind.Integer, False, TPinKind.Data);
-  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
   FListOut := AddOutputPin('List', TNodeValueKind.string, False, TPinKind.Data);
 
   if FindValue('Prime') = nil then

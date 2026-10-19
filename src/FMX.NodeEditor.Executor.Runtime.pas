@@ -29,7 +29,11 @@ type
   TNodeExecutedEvent = procedure(AContext: TNodeExecutionContext; ANode: TExecutableNode) of object;
 
   TExecutableNode = class(TCustomNode)
+  protected
+    FExecIn: TNodePin;
+    FExecOut: TNodePin;
   public
+    procedure AddExecPins; virtual;
     function GetExecInputPin: TNodePin; virtual;
     procedure Execute(AContext: TNodeExecutionContext); virtual;
   end;
@@ -431,6 +435,12 @@ begin
     if (P <> nil) and (P.Kind = TPinKind.Exec) then
       Exit(P);
   end;
+end;
+
+procedure TExecutableNode.AddExecPins;
+begin
+  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  FExecOut := AddOutputPin('Next', TNodeValueKind.Null, False, TPinKind.Exec);
 end;
 
 procedure TExecutableNode.Execute(AContext: TNodeExecutionContext);

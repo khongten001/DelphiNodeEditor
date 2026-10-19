@@ -23,7 +23,6 @@ type
   TPrintNode = class(TExecutableNode)
   private
     FValuePin: TNodePin;
-    FExecIn: TNodePin;
   protected
   public
     procedure SetupPins; override;
@@ -34,7 +33,6 @@ type
   TPrintLogicNode = class(TExecutableNode)
   private
     FValuePin: TNodePin;
-    FExecIn: TNodePin;
   protected
     FExecutedValue: Boolean;
   public
@@ -47,7 +45,6 @@ type
   TPrintColorNode = class(TExecutableNode)
   private
     FValuePin: TNodePin;
-    FExecIn: TNodePin;
   protected
     FExecutedValue: TAlphaColor;
   public
@@ -759,13 +756,14 @@ begin
   inherited;
   var Text := NodeValueToStringDef(AContext.GetInputValue(FValuePin), '');
   AContext.SetVariableStr('Print_' + Id, Text);
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure TPrintNode.SetupPins;
 begin
   inherited;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValuePin := AddInputPin('Value', TNodeValueKind.Null, True, TPinKind.Data);
 end;
 
@@ -787,6 +785,7 @@ begin
   var Value := NodeValueToBoolDef(AContext.GetInputValue(FValuePin), False);
   FExecutedValue := Value;
   AContext.SetVariableBool('PrintBool_' + Id, Value);
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure TPrintLogicNode.Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom, OffsetX, OffsetY: Double; Opacity: Single);
@@ -812,7 +811,7 @@ procedure TPrintLogicNode.SetupPins;
 begin
   inherited;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValuePin := AddInputPin('Value', TNodeValueKind.Boolean, False, TPinKind.Data);
 end;
 
@@ -834,6 +833,7 @@ begin
   var Value := NodeValueToColorDef(AContext.GetInputValue(FValuePin), TAlphaColors.Null);
   FExecutedValue := Value;
   AContext.SetVariableColor('PrintColor_' + Id, Value);
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure TPrintColorNode.Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom, OffsetX, OffsetY: Double; Opacity: Single);
@@ -856,7 +856,7 @@ procedure TPrintColorNode.SetupPins;
 begin
   inherited;
   ClearPins;
-  FExecIn := AddInputPin('Exec', TNodeValueKind.Null, False, TPinKind.Exec);
+  AddExecPins;
   FValuePin := AddInputPin('Value', TNodeValueKind.Color, False, TPinKind.Data);
 end;
 

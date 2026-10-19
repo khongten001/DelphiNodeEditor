@@ -17,7 +17,8 @@ uses
   NodeEditor.Inspector.Item.Float, NodeEditor.Inspector.Item.Color,
   NodeEditor.Inspector.Item, NodeEditor.Inspector.Item.Bitmap,
   NodeEditor.Inspector.Item.Text, NodeEditor.Inspector.Item.Int,
-  NodeEditor.Inspector.Item.Bool, NodeEditor.Inspector.Item.Memo;
+  NodeEditor.Inspector.Item.Bool, NodeEditor.Inspector.Item.Memo,
+  FMX.MediaLibrary, FMX.StdActns, FMX.MediaLibrary.Actions;
 
 type
   {$SCOPEDENUMS ON}
@@ -393,6 +394,17 @@ type
     CheckBoxPanAnimation: TCheckBox;
     PathLabel4: TPathLabel;
     TimerLoading: TTimer;
+    LayoutMiniNav: TLayout;
+    HorzScrollBoxDebug: THorzScrollBox;
+    Layout1: TLayout;
+    Layout2: TLayout;
+    PathLabel5: TPathLabel;
+    Label12: TLabel;
+    Button1: TButton;
+    Panel1: TPanel;
+    CheckBoxDebugControls: TCheckBox;
+    PathLabel6: TPathLabel;
+    TakePhotoFromLibraryAction: TTakePhotoFromLibraryAction;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormResize(Sender: TObject);
@@ -503,6 +515,8 @@ type
     function GetNodeRuntimeInfo(ANode: TExecutableNode): string;
     procedure InitDemoGraphExec;
     procedure FindNode(Position: TPointF; TargetPinType: TNodeValueKind);
+    procedure DesktopMode;
+    procedure AddNode;
   protected
     OverTheme: integer;
     OverAccentColor: TAlphaColor;
@@ -521,10 +535,10 @@ implementation
 
 uses
   System.Math, System.JSON, System.Messaging, WinUI3.Dialogs,
-  FMX.NodeEditor.Node.Graphic, FMX.NodeEditor.Node.Engineering,
-  FMX.NodeEditor.Form.Search, FMX.NodeEditor.Node.JSON, System.Threading,
-  FMX.NodeEditor.Node.ControlFlow, WinUI3.Style, System.IOUtils,
-  NodeEditor.Frame.Progress;
+  FMX.NodeEditor.Node.HTTP, FMX.NodeEditor.Node.Graphic,
+  FMX.NodeEditor.Node.Engineering, FMX.NodeEditor.Form.Search,
+  FMX.NodeEditor.Node.JSON, System.Threading, FMX.NodeEditor.Node.ControlFlow,
+  WinUI3.Style, System.IOUtils, NodeEditor.Frame.Progress;
 
 {$R *.fmx}
 
@@ -562,6 +576,9 @@ begin
   LayoutHeadIcon.Visible := False;
   {$ENDIF}
   //
+  ExpanderMessages.IsExpanded := True;
+  ExpanderMessages.Height := 200;
+  ExpanderMessages.IsExpanded := False;
   RadioButtonToolsLibrary.IsChecked := False;
   RadioButtonToolsLibrary.IsChecked := True;
   LogClear;
@@ -599,21 +616,59 @@ begin
   FEditor.Controller.OnChanged := nil;
 end;
 
+procedure TFormMain.DesktopMode;
+begin
+  //HideTitleBar := True;
+  //PanelEditor.StyleLookup := 'panelstyle_appbackground';
+  RadioButtonMenuProjects.IsChecked := True;
+  LayoutZoomMobile.Visible := False;
+  LayoutLeft.Parent := Self;
+  LayoutRight.Parent := Self;
+
+  LayoutLeft.Visible := True;
+  LayoutRight.Visible := True;
+
+  LayoutLeft.Align := TAlignLayout.Left;
+  LayoutRight.Align := TAlignLayout.Right;
+
+  LayoutLeft.Width := 300;
+  LayoutRight.Width := 300;
+  LayoutHead.Visible := True;
+  LayoutNavigator.Visible := True;
+  RectangleNav.Parent := LayoutNavigator;
+  //Constraints.MinHeight := 600;
+  Constraints.MinWidth := 350;
+  MenuBarMain.Visible := True;
+  LayoutHeadZoom.Visible := True;
+  StatusBar.Visible := True;
+  LayoutMobileMenu.Visible := False;
+  PanelEditor.Margins.Top := 11;
+  PanelMobileOverlay.Visible := False;
+end;
+
 procedure TFormMain.MobileMode;
 begin
-  HideTitleBar := False;
-  PanelEditor.StyleLookup := 'Panelstyle_background';
+  //HideTitleBar := False;
+  //PanelEditor.StyleLookup := 'Panelstyle_background';
+  RadioButtonMenuProjects.IsChecked := True;
   LayoutZoomMobile.Visible := True;
   LayoutLeft.Visible := False;
   LayoutRight.Visible := False;
+  RectangleNav.Parent := LayoutMiniNav;
+  LayoutNavigator.Visible := False;
+  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
   LayoutHead.Visible := False;
+  {$ENDIF}
+  PanelEditor.Margins.Top := 1;
   Constraints.MinHeight := 0;
-  Constraints.MinWidth := 400;
+  Constraints.MinWidth := 0;
+  MenuBarMain.Visible := False;
+  LayoutHeadZoom.Visible := False;
   StatusBar.Visible := False;
   LayoutMobileMenu.Visible := True;
-  RadioButtonMenuProjects.StylesData['path.Data.Data'] := 'M20 6h-8l-1.41-1.41C10.21 4.21 9.7 4 9.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2m-3.06 10.41L15 15.28l-1.94 1.13a.502.502 0 0 1-.74-.55l.51-2.2l-1.69-1.46c-.33-.29-.16-.84.28-.88l2.23-.19l.88-2.06c.17-.4.75-.4.92 ' +
-    '0l.88 2.06l2.23.19a.5.5 0 0 1 .28.88l-1.69 1.46l.51 2.2a.49.49 0 0 1-.72.55';
-  RadioButtonMenuGraph.StylesData['path.Data.Data'] := 'M2.998 5.246a2.25 2.25 0 0 1 2.25-2.25h2.507a2.25 2.25 0 0 1 2.25 2.25v2.507a2.25 2.25 0 0 1-2.25 2.25H7.25v3.707q.07.051.134.116l2.79 2.79q.065.065.117.135h3.714v-.5a2.25 2.25 0 0 1 2.25-2.25h2.494a2.25 ' +
+  PanelMobileOverlay.Visible := False;
+  RadioButtonMenuGraph.StylesData['path.Data.Data'] := 'M20.6 11.3c.1-.1.2-.2.4-.2c.1 0 .3.1.4.2l1.2 1.2c.2.2.2.6 0 .8l-1 1l-2-2zM13 18.9l6-6.1l2.1 2.1l-6 6.1H13zm-2 .2v-1l.6-.6l6.5-6.5H4V8h16v1.1l2-2V6c0-1.1-.9-2-2-2H4c-.5 0-1 .2-1.4.6S2 5.5 2 6v12c0 .5.2 1 .6 1.4s.9.6 1.4.6h7z';
+  RadioButtonMenuProjects.StylesData['path.Data.Data'] := 'M2.998 5.246a2.25 2.25 0 0 1 2.25-2.25h2.507a2.25 2.25 0 0 1 2.25 2.25v2.507a2.25 2.25 0 0 1-2.25 2.25H7.25v3.707q.07.051.134.116l2.79 2.79q.065.065.117.135h3.714v-.5a2.25 2.25 0 0 1 2.25-2.25h2.494a2.25 ' +
     '2.25 0 0 1 2.25 2.25v2.504a2.25 2.25 0 0 1-2.25 2.25h-2.494a2.25 2.25 0 0 1-2.25-2.25v-.504H10.29a1 1 0 0 1-.115.133l-2.791 2.792a1.25 1.25 0 0 1-1.768 0l-2.792-2.791a1.25 1.25 0 0 1 0-1.768l2.792-2.792a1 ' +
     '1 0 0 1 .134-.116v-3.706h-.502a2.25 2.25 0 0 1-2.25-2.25z';
 
@@ -672,6 +727,10 @@ end;
 
 procedure TFormMain.FormResize(Sender: TObject);
 begin
+  if Width < 900 then
+    MobileMode
+  else
+    DesktopMode;
   UpdateStatus;
 end;
 
@@ -1137,6 +1196,7 @@ begin
   RegisterControlFlowNodes(FEditor.Graph.Registry);
   RegisterGraphicNodes(FEditor.Graph.Registry);
   RegisterJSONValueNodes(FEditor.Graph.Registry);
+  RegisterHTTPNodes(FEditor.Graph.Registry);
 end;
 
 procedure TFormMain.SpinBoxSizeChange(Sender: TObject);
@@ -1601,6 +1661,11 @@ begin
   FEditor.LinkGradient := CheckBoxLinkGradient.IsChecked;
   FEditor.LinksOverNodes := CheckBoxLinksOverNodes.IsChecked;
   FEditor.PanAnimation := CheckBoxPanAnimation.IsChecked;
+  LayoutDebug.Visible := CheckBoxDebugControls.IsChecked;
+  if LayoutDebug.Visible then
+    LayoutRender.Margins.Top := 48
+  else
+    LayoutRender.Margins.Top := 1;
   UpdateStatus;
 end;
 
@@ -1659,10 +1724,7 @@ end;
 
 procedure TFormMain.CornerButtonMenuAddClick(Sender: TObject);
 begin
-  for var Control in LayoutMobileOverlay.Controls do
-    Control.Visible := False;
-  PanelMobileOverlay.Visible := True;
-  PanelMobileOverlay.BringToFront;
+  AddNode;
 end;
 
 procedure TFormMain.RadioButtonMenuSettingsChange(Sender: TObject);
@@ -1866,6 +1928,26 @@ begin
   finally
     Form.Free;
   end;
+end;
+
+procedure TFormMain.AddNode;
+begin
+  var Form := TFormNodeEditorSearch.CreateSearch(Self, FEditor.Graph.Registry);
+  Form.Show;
+  Form.OnSelectNode :=
+    procedure(NodeType: string)
+    begin
+      var N := FEditor.Graph.Registry.CreateNode(NodeType, FEditor.SnapWorldPoint(FEditor.LastWorldMousePos));
+      try
+        FEditor.Controller.AddNode(N);
+      except
+        N.Free;
+        raise;
+      end;
+      FEditor.SelectNode(N, False);
+      Form.Close;
+      TThread.ForceQueue(nil, Form.Free);
+    end;
 end;
 
 procedure TFormMain.OnEditorExecutionFinished(Sender: TObject; Success: boolean; const ErrorMessage: string);

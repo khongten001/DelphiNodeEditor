@@ -44,8 +44,8 @@ uses
   FMX.Menus in '..\DelphiWinUI3\Fixes\D13\FMX.Menus.pas',
   {$IFDEF MSWINDOWS}
   DelphiWindowStyle.Core.Win in '..\DelphiWinUI3\DelphiWindowStyle\DelphiWindowStyle.Core.Win.pas',
-  FMX.Platform.Win in '..\DelphiWinUI3\Fixes\D13\FMX.Platform.Win.pas',
   FMX.Windows.Dispatch in '..\DelphiWinUI3\FMXWindowsDispatch\FMX.Windows.Dispatch.pas',
+  FMX.Platform.Win in '..\DelphiWinUI3\Fixes\D13\FMX.Platform.Win.pas',
   {$ENDIF }
   DelphiWindowStyle.FMX in '..\DelphiWinUI3\DelphiWindowStyle\DelphiWindowStyle.FMX.pas',
   DelphiWindowStyle.Types in '..\DelphiWinUI3\DelphiWindowStyle\DelphiWindowStyle.Types.pas',
@@ -72,7 +72,8 @@ uses
   NodeEditor.Inspector.Item.Bool in 'NodeEditor.Inspector.Item.Bool.pas' {FrameInspectorItemBool: TFrame},
   FMX.NodeEditor.Node.JSON in '..\src\FMX.NodeEditor.Node.JSON.pas',
   NodeEditor.Inspector.Item.Memo in 'NodeEditor.Inspector.Item.Memo.pas' {FrameInspectorItemMemo: TFrame},
-  NodeEditor.Frame.Progress in 'NodeEditor.Frame.Progress.pas' {FrameProgress: TFrame};
+  NodeEditor.Frame.Progress in 'NodeEditor.Frame.Progress.pas' {FrameProgress: TFrame},
+  FMX.NodeEditor.Node.HTTP in '..\src\FMX.NodeEditor.Node.HTTP.pas';
 
 {$R *.res}
 

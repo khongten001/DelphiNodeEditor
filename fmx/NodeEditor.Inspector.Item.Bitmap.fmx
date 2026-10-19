@@ -1,5 +1,5 @@
 inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
-  inherited LayoutDesc: TLayout [0]
+  inherited LayoutDesc: TLayout
     inherited PathLabelIcon: TPathLabel
       Data.Path = {
         44000000000000000000A0400000A8410200000067668E400000A84102000000
@@ -30,7 +30,7 @@ inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
         D34D144129A31D41020000000C0219410C021941}
     end
   end
-  inherited LayoutControl: TLayout [1]
+  inherited LayoutControl: TLayout
     Padding.Left = 4.000000000000000000
     Padding.Top = 4.000000000000000000
     Padding.Bottom = 4.000000000000000000
@@ -56,8 +56,6 @@ inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
       OnClick = ButtonChooseClick
     end
   end
-  inherited PanelBG: TPanel [2]
-  end
   object OpenDialogImage: TOpenDialog
     Filter = 
       'PNG|*.png|JPG|*.jpg;*.jpeg|BMP|*.bmp|All Images|*.png;*.jpg;*.jp' +
@@ -65,5 +63,13 @@ inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
     FilterIndex = 4
     Left = 136
     Top = 8
+  end
+  object ActionList: TActionList
+    Left = 152
+    Top = 8
+    object TakePhotoFromLibraryAction: TTakePhotoFromLibraryAction
+      Category = 'Media Library'
+      OnDidFinishTaking = TakePhotoFromLibraryActionDidFinishTaking
+    end
   end
 end

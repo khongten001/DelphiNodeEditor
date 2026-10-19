@@ -78,6 +78,7 @@ type
   protected
     FBitmap: TBitmap;
   public
+    class function CreateBitmap: IBitmapNodeObject;
     function GetBitmap: TBitmap;
     procedure SetBitmap(Bitmap: TBitmap);
     function GetIsEmpty: Boolean;
@@ -671,6 +672,12 @@ begin
 end;
 
 { TBitmapObject }
+
+class function TBitmapObject.CreateBitmap: IBitmapNodeObject;
+begin
+  Result := TBitmapObject.Create;
+  Result.SetBitmap(TBitmap.Create);
+end;
 
 destructor TBitmapObject.Destroy;
 begin

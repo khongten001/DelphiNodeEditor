@@ -25,13 +25,16 @@ type
     procedure FormShow(Sender: TObject);
   private
     FRegistry: TNodeRegistry;
+    FOnSelectNode: TProc<string>;
     procedure FillList;
+    procedure SetOnSelectNode(const Value: TProc<string>);
   protected
     procedure DoOnSettingChange; override;
   public
     SelectedNodeType: string;
     procedure FilterValue(PinDirection: TPinDirection; PinKind: TNodeValueKind);
     constructor CreateSearch(AOwner: TComponent; ARegistry: TNodeRegistry); reintroduce;
+    property OnSelectNode: TProc<string> read FOnSelectNode write SetOnSelectNode;
   end;
 
 var
@@ -118,6 +121,15 @@ begin
 
   SelectedNodeType := ListBoxItems.Selected.TagString;
   ModalResult := mrOk;
+
+  var Proc: TProc<string> := FOnSelectNode;
+  if Proc <> nil then
+    FOnSelectNode(SelectedNodeType);
+end;
+
+procedure TFormNodeEditorSearch.SetOnSelectNode(const Value: TProc<string>);
+begin
+  FOnSelectNode := Value;
 end;
 
 end.

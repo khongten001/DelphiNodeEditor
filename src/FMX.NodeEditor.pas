@@ -358,6 +358,14 @@ type
     function FindCompatiblePinInNode(FromPin: TNodePin; TargetNode: TCustomNode): TNodePin;
     procedure SetPanAnimation(const Value: Boolean);
     procedure InternalMovingBounds(X, Y: Single);
+  public
+    // Hit Testing
+    function WorldToScreen(WX, WY: Single): TPointF;
+    function ScreenToWorld(const Value: TPointF): TPointF; overload;
+    function ScreenToWorld(SX, SY: Double): TPointF; overload;
+    function ScreenToWorld(SX, SY: Double; AZoom: Double): TPointF; overload;
+    function SnapWorldValue(Value: Single): Single; overload;
+    function SnapWorldPoint(const P: TPointF): TPointF; overload;
   protected
     function GetSelectedPin(Index: integer): TNodePin;
 
@@ -369,13 +377,6 @@ type
     procedure EnsureSortedNodes;
     procedure NodeGraphChanged(Sender: TObject);
 
-    // Hit Testing
-    function WorldToScreen(WX, WY: Single): TPointF;
-    function ScreenToWorld(const Value: TPointF): TPointF; overload;
-    function ScreenToWorld(SX, SY: Double): TPointF; overload;
-    function ScreenToWorld(SX, SY: Double; AZoom: Double): TPointF; overload;
-    function SnapWorldValue(Value: Single): Single; overload;
-    function SnapWorldPoint(const P: TPointF): TPointF; overload;
 
     function GetNodeUnderMouse(SX, SY: Single): TCustomNode;
     function GetPinUnderMouse(SX, SY: Single; out Node: TCustomNode; out Pin: TNodePin): Boolean;
@@ -423,6 +424,7 @@ type
     function GetSelectedNode(Index: Integer): TCustomNode;
     procedure SelectNode(ANode: TCustomNode; AAppend: Boolean);
     procedure SelectLink(ALink: TNodeLink);
+    property LastWorldMousePos: TPointF read FLastWorldMousePos;
     //
     procedure ExecuteNodePropertyChange(ANode: TCustomNode; const AOldJSON, ANewJSON: string);
     procedure RenderNavigator(Bitmap: TBitmap);
@@ -2222,6 +2224,8 @@ begin
   // Bounds
   var R := RectF(Pos.X - TextW * 0.5, Pos.Y, Pos.X + TextW * 0.5, Pos.Y + TextH);
   R.Offset(0, -R.Height - ArrowSize);
+  R.Top := Trunc(R.Top) - 0.5;
+  R.Bottom := Trunc(R.Bottom) - 0.5;
 
   Canvas.Fill.Kind := TBrushKind.Solid;
 
@@ -2240,10 +2244,6 @@ begin
   Canvas.Stroke.Color := $30FFFFFF;
   Canvas.DrawRect(R, 10, 10, AllCorners, FAbsoluteOpacity);
 
-  // Top inner highlight
-  Canvas.Stroke.Color := $18FFFFFF;
-  Canvas.DrawLine(PointF(R.Left + 10, R.Top + 1), PointF(R.Right - 10, R.Top + 1), FAbsoluteOpacity);
-
   // Arrow
   if Pos = OldPos then
   begin
@@ -2252,10 +2252,11 @@ begin
     Arrow[0] := PointF(Pos.X - ArrowSize, R.Bottom - 1);
     Arrow[1] := PointF(Pos.X + ArrowSize, R.Bottom - 1);
     Arrow[2] := PointF(Pos.X, R.Bottom + ArrowSize);
-    Canvas.Fill.Color := $EE2B2D30;
-    Canvas.FillPolygon(Arrow, 1);
+    Canvas.Fill.Color := $CC2B2D30;
+    Canvas.FillPolygon(Arrow, FAbsoluteOpacity);
     Canvas.Stroke.Color := $30FFFFFF;
-    Canvas.DrawPolygon(Arrow, FAbsoluteOpacity);
+    Canvas.DrawLine(PointF(Pos.X - ArrowSize, R.Bottom), PointF(Pos.X, R.Bottom + ArrowSize), FAbsoluteOpacity);
+    Canvas.DrawLine(PointF(Pos.X + ArrowSize, R.Bottom), PointF(Pos.X, R.Bottom + ArrowSize), FAbsoluteOpacity);
   end;
 
   // Text

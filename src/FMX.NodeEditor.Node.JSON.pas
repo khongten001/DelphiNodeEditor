@@ -5,11 +5,13 @@ interface
 uses
   FMX.NodeEditor.Node, System.SysUtils, System.Types, System.UITypes,
   FMX.Graphics, FMX.NodeEditor.Types, FMX.NodeEditor.Executor.Runtime,
-  FMX.NodeEditor.Graph, System.Rtti;
+  FMX.NodeEditor.Graph, System.JSON, System.Rtti;
 
 type
   TJSONValueNode = class(TExecutableNode)
     FInput: TNodePin;
+    FPath: TNodePin;
+    FOutput: TJSONValue;
   public
     constructor Create; override;
     procedure SetupPins; override;
@@ -23,7 +25,7 @@ procedure RegisterJSONValueNodes(ARegistry: TNodeRegistry);
 implementation
 
 uses
-  System.Math, System.JSON, FMX.Types;
+  System.Math, FMX.Types;
 
 { TJSONValueNode }
 
@@ -39,7 +41,9 @@ end;
 procedure TJSONValueNode.SetupPins;
 begin
   ClearPins;
+  AddExecPins;
   FInput := AddInputPinAndValue('JSON', TNodeValueKind.JSON, False, TPinKind.Data, '');
+  FPath := AddInputPinAndValue('JSON', TNodeValueKind.JSON, False, TPinKind.Data, '');
 end;
 
 procedure TJSONValueNode.UpdateNodeData;
@@ -129,6 +133,7 @@ begin
   finally
     JSON.Free;
   end;
+  AContext.SelectExecOutput(FExecOut);
 end;
 
 procedure RegisterJSONValueNodes(ARegistry: TNodeRegistry);
