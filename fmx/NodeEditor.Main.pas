@@ -11,7 +11,7 @@ uses
   FMX.Memo, System.Rtti, FMX.Grid, FMX.Objects, FMX.NodeEditor.Node,
   FMX.NodeEditor.Node.Defaults, FMX.NodeEditor.Parser.JSON, FMX.NodeEditor.Types,
   FMX.Ani, FMX.ExtCtrls, FMX.TabControl, FMX.ComboTrackBar, FMX.ListBox,
-  FMX.ComboEdit, WinUI3.Form, FMX.SearchBox, System.Math.Vectors,
+  FMX.ComboEdit, WinUI3.Form, WinUI3.Frame.Inner.Dialog, FMX.SearchBox, System.Math.Vectors,
   System.ImageList, FMX.ImgList, NodeEditor.LegendItem,
   FMX.NodeEditor.Executor.Runtime, System.Actions, FMX.ActnList,
   NodeEditor.Inspector.Item.Float, NodeEditor.Inspector.Item.Color,
@@ -482,16 +482,20 @@ type
     procedure ButtonColNaviClick(Sender: TObject);
     procedure TimerLoadingTimer(Sender: TObject);
   protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure PaintRects(const UpdateRects: array of TRectF); override;
   private
     FEditor: TNodeEditor;
     FJsonNodeEditor: TJsonNodeEditor;
+    FJSONImportDialog: TFrameInnerDialog;
 
     FDidInitialFrame: Boolean;
     FNodeUpdating: Boolean;
     FAppendSourcePinId: string;
     FAppendPosition: TPointF;
 
+    procedure JSONImportFinished(Sender: TObject; Success: Boolean; const ErrorMessage: string);
+    procedure CloseJSONImportProgress;
     procedure BuildEditorArea;
     procedure RegisterCustomNodes;
 
@@ -514,7 +518,8 @@ type
     procedure OnEditorCompatibleNodeRequest(Sender: TObject; ASourcePin: TNodePin; const Position: TPointF);
     function GetNodeRuntimeInfo(ANode: TExecutableNode): string;
     procedure InitDemoGraphExec;
-    procedure FindNode(Position: TPointF; TargetPinType: TNodeValueKind);
+    procedure FindNode(const Position: TPointF; const SourcePinId: string);
+    procedure ShowCompatibleNodeSearch;
     procedure DesktopMode;
     procedure AddNode;
   protected
@@ -525,7 +530,7 @@ type
     procedure Log(const Text: string; Kind: TLogKind);
     procedure LogClear;
   public
-    { Public declarations }
+    procedure ImportJSONFile(const FileName: string);
   end;
 
 var
@@ -552,6 +557,11 @@ begin
       FEditor.StopExecution
     else
       CanClose := False;
+  end;
+  if CanClose and Assigned(FJsonNodeEditor) then
+  begin
+    FJsonNodeEditor.CancelImportAndWait;
+    CloseJSONImportProgress;
   end;
 end;
 
@@ -603,6 +613,13 @@ end;
 
 procedure TFormMain.FormDestroy(Sender: TObject);
 begin
+  TThread.RemoveQueuedEvents(nil, ShowCompatibleNodeSearch);
+  if Assigned(FJsonNodeEditor) then
+  begin
+    FJsonNodeEditor.OnImportFinished := nil;
+    FreeAndNil(FJsonNodeEditor);
+  end;
+  CloseJSONImportProgress;
   FEditor.OnPaint := nil;
 
   FEditor.OnSelectionChanged := nil;
@@ -952,6 +969,7 @@ begin
   if (FEditor = nil) or (FEditor.SelectedNodeCount <> 1) then
     Exit;
 
+  FEditor.StopExecution;
   var N := FEditor.GetSelectedNode(0);
   if N = nil then
     Exit;
@@ -1186,6 +1204,7 @@ begin
   FEditor.OnGraphChanged := OnHistoryChanged;
 
   FJsonNodeEditor := TJsonNodeEditor.Create(FEditor);
+  FJsonNodeEditor.OnImportFinished := JSONImportFinished;
 
   CheckBoxSnapToGridChange(nil);
 end;
@@ -1577,45 +1596,115 @@ begin
   end;
 end;
 
+procedure TFormMain.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  if Operation = opRemove then
+  begin
+    if AComponent = FrameProgress then
+      FrameProgress := nil;
+    if AComponent = FJSONImportDialog then
+    begin
+      TThread.RemoveQueuedEvents(nil, FJSONImportDialog.Free);
+      FJSONImportDialog := nil;
+    end;
+  end;
+  inherited;
+end;
+
+procedure TFormMain.CloseJSONImportProgress;
+begin
+  TimerLoading.Enabled := False;
+  var Progress := FrameProgress;
+  FrameProgress := nil;
+  var Dialog := FJSONImportDialog;
+  FJSONImportDialog := nil;
+  // Also handle a ShowInline exception before the dialog was registered.
+  if (Dialog = nil) and (Progress <> nil) then
+  begin
+    var Parent := Progress.Parent;
+    while Parent <> nil do
+    begin
+      if Parent is TFrameInnerDialog then
+      begin
+        Dialog := TFrameInnerDialog(Parent);
+        Break;
+      end;
+      Parent := Parent.Parent;
+    end;
+  end;
+  if Dialog <> nil then
+  begin
+    // The UI library queues Dialog.Free without an owner. Prevent a stale call
+    // if this form is destroyed before that queue item is dispatched.
+    TThread.RemoveQueuedEvents(nil, Dialog.Free);
+    Dialog.FrameDialog.OnClose := nil;
+  end;
+  try
+    Progress.Free;
+  finally
+    Dialog.Free;
+  end;
+end;
+
+procedure TFormMain.JSONImportFinished(Sender: TObject; Success: Boolean; const ErrorMessage: string);
+begin
+  CloseJSONImportProgress;
+  if Success then
+  begin
+    RefreshFromSelection;
+    Log('JSON imported successfully', TLogKind.Succ);
+  end
+  else if ErrorMessage <> '' then
+    Log('JSON import failed: ' + ErrorMessage, TLogKind.Error)
+  else
+    Log('JSON import cancelled', TLogKind.None);
+end;
+
 procedure TFormMain.MenuItemJSONLoadClick(Sender: TObject);
 begin
   if OpenDialogJSON.Execute then
-  begin
-    var FileName := OpenDialogJSON.FileName;
-    FrameProgress := TFrameProgress.Create(Self);
-    try
-      var Proc: TProc<Integer> :=
-        procedure(Res: Integer)
+    ImportJSONFile(OpenDialogJSON.FileName);
+end;
+
+procedure TFormMain.ImportJSONFile(const FileName: string);
+begin
+  FJsonNodeEditor.CancelImportAndWait;
+  CloseJSONImportProgress;
+  FrameProgress := TFrameProgress.Create(Self);
+  try
+    var Proc: TProc<Integer> :=
+      procedure(Res: Integer)
+      begin
+        if Res <> MR_AUTOCLOSE then
         begin
-          if Res <> MR_AUTOCLOSE then
-          begin
-            FrameProgress.Free;
-            FrameProgress := nil;
-          end;
+          if Assigned(FJsonNodeEditor) then
+            FJsonNodeEditor.CancelImport;
+          // Let the dialog finish its Close callback before it frees itself.
+          TimerLoading.Enabled := False;
         end;
-      TWinUIDialog.ShowInline(Self, Proc, 'Loading...', FrameProgress, [], -1, -1, False);
-    except
-      FrameProgress.Free;
-      FrameProgress := nil;
+      end;
+    FrameProgress.FreeNotification(Self);
+    TWinUIDialog.ShowInline(Self, Proc, 'Loading...', FrameProgress, ['Cancel'], -1, 0, False);
+    var Parent := FrameProgress.Parent;
+    while Parent <> nil do
+    begin
+      if Parent is TFrameInnerDialog then
+      begin
+        FJSONImportDialog := TFrameInnerDialog(Parent);
+        FJSONImportDialog.FreeNotification(Self);
+        Break;
+      end;
+      Parent := Parent.Parent;
     end;
     TimerLoading.Enabled := True;
-    TTask.Run(
-      procedure
-      begin
-        try
-          FJsonNodeEditor.LoadFromFile(FileName);
-        finally
-          TThread.ForceQueue(nil,
-            procedure
-            begin
-              TimerLoading.Enabled := False;
-              FrameProgress.Free;
-              FrameProgress := nil;
-            end);
-        end;
-      end);
+    FJsonNodeEditor.LoadFromFileAsync(FileName);
+  except
+    FJsonNodeEditor.CancelImportAndWait;
+    CloseJSONImportProgress;
+    raise;
   end;
 end;
+
 
 procedure TFormMain.MenuItemJSONSaveClick(Sender: TObject);
 begin
@@ -1902,29 +1991,33 @@ end;
 
 procedure TFormMain.OnEditorCompatibleNodeRequest(Sender: TObject; ASourcePin: TNodePin; const Position: TPointF);
 begin
+  if not FEditor.Graph.IsPinAvailable(ASourcePin) then
+    Exit;
   FAppendSourcePinId := ASourcePin.Id;
   FAppendPosition := Position;
-  var LPinTypeId := ASourcePin.PinType.TypeId;
-
-  TThread.ForceQueue(nil,
-    procedure
-    begin
-      FindNode(FAppendPosition, LPinTypeId);
-    end);
+  TThread.RemoveQueuedEvents(nil, ShowCompatibleNodeSearch);
+  TThread.ForceQueue(nil, ShowCompatibleNodeSearch);
 end;
 
-procedure TFormMain.FindNode(Position: TPointF; TargetPinType: TNodeValueKind);
+procedure TFormMain.ShowCompatibleNodeSearch;
 begin
+  var Position := FAppendPosition;
+  var SourcePinId := FAppendSourcePinId;
+  FindNode(Position, SourcePinId);
+end;
+
+procedure TFormMain.FindNode(const Position: TPointF; const SourcePinId: string);
+begin
+  var Source := FEditor.Graph.FindPinById(SourcePinId);
+  if not FEditor.Graph.IsPinAvailable(Source) then
+    Exit;
   var Form := TFormNodeEditorSearch.CreateSearch(Self, FEditor.Graph.Registry);
   try
-    Form.Left := Screen.MousePos.Round.X;// Round(EnsureRange(Position.X - Form.Width / 2, 0, Screen.Width - Form.Width));
-    Form.Top := Screen.MousePos.Round.Y;// Round(EnsureRange(Position.Y - Form.Height / 2, 0, Screen.Height - Form.Height));
-    //Form.FilterValue(TPinDirection.Input, TargetPinType);
-
+    Form.Left := Screen.MousePos.Round.X;
+    Form.Top := Screen.MousePos.Round.Y;
+    Form.FilterForPin(FEditor.Graph, Source);
     if (Form.ShowModal = mrOk) and (Form.SelectedNodeType <> '') then
-    begin
-      FEditor.Controller.CreateNodeForLinkPin(Form.SelectedNodeType, FAppendSourcePinId, FAppendPosition);
-    end;
+      FEditor.Controller.CreateNodeForLinkPin(Form.SelectedNodeType, SourcePinId, Position);
   finally
     Form.Free;
   end;

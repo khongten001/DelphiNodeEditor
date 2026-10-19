@@ -50,6 +50,7 @@ type
     FFromPinId: string;
     FToPinId: string;
     FLinkId: string;
+    FBeforeJSON, FAfterJSON: string;
   public
     constructor Create(AGraph: TNodeGraph; AFromPin, AToPin: TNodePin); reintroduce;
 
@@ -62,7 +63,7 @@ type
     FOldPinId: string;
     FNewPinId: string;
     FLinkId: string;
-    FFrom: Boolean;
+    FBeforeJSON, FAfterJSON: string;
   public
     constructor Create(AGraph: TNodeGraph; ALink: TNodeLink; AOldPin, ANewPin: TNodePin); reintroduce;
 
@@ -256,6 +257,51 @@ begin
     Result := 1
   else
     Result := 0;
+end;
+
+function CaptureLinksJSON(AGraph: TNodeGraph): string;
+begin
+  var Links := TJSONArray.Create;
+  try
+    for var L in AGraph.Links do
+    begin
+      var Item := TJSONObject.Create;
+      Item.AddPair('id', L.Id);
+      Item.AddPair('from', L.FromPin.Id);
+      Item.AddPair('to', L.ToPin.Id);
+      Links.AddElement(Item);
+    end;
+    Result := Links.ToJSON;
+  finally
+    Links.Free;
+  end;
+end;
+
+procedure RestoreLinksJSON(AGraph: TNodeGraph; const JSON: string);
+begin
+  var Data := TJSONValue.ParseJSONValue(JSON) as TJSONArray;
+  try
+    for var Item in Data do
+      if (AGraph.FindPinById(Item.GetValue<string>('from')) = nil) or
+        (AGraph.FindPinById(Item.GetValue<string>('to')) = nil) then
+        raise ENodeEditorGraphException.Create('Cannot restore link: pin is missing');
+    AGraph.BeginUpdate;
+    try
+      while AGraph.Links.Count > 0 do
+        AGraph.RemoveLink(AGraph.Links.Last);
+      for var Item in Data do
+      begin
+        var L := TNodeLink.Create(AGraph.FindPinById(Item.GetValue<string>('from')),
+          AGraph.FindPinById(Item.GetValue<string>('to')));
+        L.Id := Item.GetValue<string>('id');
+        AGraph.AddLink(L);
+      end;
+    finally
+      AGraph.EndUpdate;
+    end;
+  finally
+    Data.Free;
+  end;
 end;
 
 { TJSONSnapshotCommand }
@@ -726,6 +772,7 @@ end;
 constructor TAddLinkCommand.Create(AGraph: TNodeGraph; AFromPin, AToPin: TNodePin);
 begin
   inherited Create(AGraph, Translate('Add link'));
+  FBeforeJSON := CaptureLinksJSON(AGraph);
 
   if AFromPin <> nil then
     FFromPinId := AFromPin.Id;
@@ -738,34 +785,24 @@ end;
 
 procedure TAddLinkCommand.DoExecute;
 begin
-  if FGraph = nil then
+  if FAfterJSON <> '' then
+  begin
+    RestoreLinksJSON(FGraph, FAfterJSON);
     Exit;
-
+  end;
   var FromPin := FGraph.FindPinById(FFromPinId);
   var ToPin := FGraph.FindPinById(FToPinId);
-
   if (FromPin = nil) or (ToPin = nil) then
     Exit;
-
   var L := TNodeLink.Create(FromPin, ToPin);
   L.Id := FLinkId;
   FGraph.AddLink(L);
+  FAfterJSON := CaptureLinksJSON(FGraph);
 end;
 
 procedure TAddLinkCommand.Undo;
 begin
-  if FGraph = nil then
-    Exit;
-
-  for var i := FGraph.Links.Count - 1 downto 0 do
-  begin
-    var L := FGraph.Links[i];
-    if L.Id = FLinkId then
-    begin
-      FGraph.RemoveLink(L);
-      Break;
-    end;
-  end;
+  RestoreLinksJSON(FGraph, FBeforeJSON);
 end;
 
 { TReconnectLinkCommand }
@@ -773,11 +810,10 @@ end;
 constructor TReconnectLinkCommand.Create(AGraph: TNodeGraph; ALink: TNodeLink; AOldPin, ANewPin: TNodePin);
 begin
   inherited Create(AGraph, Translate('Reconnect link'));
+  FBeforeJSON := CaptureLinksJSON(AGraph);
 
   if (AOldPin = nil) or (ANewPin = nil) then
     Exit;
-
-  FFrom := ALink.FromPin = AOldPin;
 
   FOldPinId := AOldPin.Id;
   FNewPinId := ANewPin.Id;
@@ -787,42 +823,21 @@ end;
 
 procedure TReconnectLinkCommand.DoExecute;
 begin
-  if FGraph = nil then
+  if FAfterJSON <> '' then
+  begin
+    RestoreLinksJSON(FGraph, FAfterJSON);
     Exit;
-
-  var NewPin := FGraph.FindPinById(FNewPinId);
-
-  if NewPin = nil then
-    Exit;
-
+  end;
   var L := FGraph.FindLinkById(FLinkId);
   if L = nil then
     Exit;
-
-  if FFrom then
-    L.FromPin := NewPin
-  else
-    L.ToPin := NewPin;
+  FGraph.ReconnectLink(L, FGraph.FindPinById(FOldPinId), FGraph.FindPinById(FNewPinId));
+  FAfterJSON := CaptureLinksJSON(FGraph);
 end;
 
 procedure TReconnectLinkCommand.Undo;
 begin
-  if FGraph = nil then
-    Exit;
-
-  var OldPin := FGraph.FindPinById(FOldPinId);
-
-  if OldPin = nil then
-    Exit;
-
-  var L := FGraph.FindLinkById(FLinkId);
-  if L = nil then
-    Exit;
-
-  if FFrom then
-    L.FromPin := OldPin
-  else
-    L.ToPin := OldPin;
+  RestoreLinksJSON(FGraph, FBeforeJSON);
 end;
 
 { TRemoveLinkCommand }

@@ -275,7 +275,7 @@ type
     procedure OnContextSearchNode(Sender: TObject);
     procedure OnContextInsertReroute(Sender: TObject);
     procedure OnContextAddComment(Sender: TObject);
-    procedure ShowNodeSearchPopup(const Position: TPointF; const WorldPosition: TPointF);
+    procedure ShowNodeSearchPopup(const Position: TPointF; const WorldPosition: TPointF; const SourcePinId: string = '');
     procedure ResetStateAfterGraphReload;
     procedure ClearHoverStates;
     procedure UpdateHoverStates(SX, SY: Single; HitLinks: Boolean = True);
@@ -376,6 +376,7 @@ type
     procedure InvalidateSortedNodes;
     procedure EnsureSortedNodes;
     procedure NodeGraphChanged(Sender: TObject);
+    procedure BeforeGraphChange(Sender: TObject);
 
 
     function GetNodeUnderMouse(SX, SY: Single): TCustomNode;
@@ -437,6 +438,7 @@ type
 
     function SaveToJSONText: string;
     procedure LoadFromJSONText(const JSON: string);
+    procedure LoadPreparedGraph(AGraph: TNodeGraph);
     procedure SaveToFile(const AFileName: string);
     procedure LoadFromFile(const AFileName: string);
 
@@ -582,6 +584,7 @@ begin
   FGraph.OnGraphChanged := NodeGraphChanged;
 
   FController := TNodeEditorController.Create(FGraph);
+  FController.OnBeforeChange := BeforeGraphChange;
   FController.OnChanged := ControllerChanged;
   FController.OnSelectionChanged := ControllerSelectionChanged;
 
@@ -680,6 +683,7 @@ end;
 
 procedure TNodeEditor.FOnDragDrop(Sender: TObject; const Data: TDragObject; const Point: TPointF);
 begin
+  StopExecution;
   if Data.Source is TFMXObject then
   begin
     var NodeType := TFMXObject(Data.Source).TagString;
@@ -902,10 +906,12 @@ begin
   if FBreakpoints = nil then
     Exit;
 
-  for i := 0 to FBreakpoints.Count - 1 do
+  for i := FBreakpoints.Count - 1 downto 0 do
   begin
     N := TCustomNode(FBreakpoints[i]);
-    if N <> nil then
+    if (N = nil) or not FGraph.Nodes.Contains(N) then
+      FBreakpoints.Delete(i)
+    else
       FDebugger.AddBreakpoint(N);
   end;
 end;
@@ -954,9 +960,8 @@ begin
     FLastRuntimeError := ''
   else
     FLastRuntimeError := ErrorMessage;
-  FLastTimeElapsed := FExecutionThread.LastTimeElapsed;
+  FLastTimeElapsed := TGraphExecutionThread(Sender).LastTimeElapsed;
 
-  FExecutionThread := nil;
   ClearRuntimeVisualState;
 
   if Assigned(FOnExecutionFinished) then
@@ -969,7 +974,7 @@ end;
 procedure TNodeEditor.ExecutionThreadError(Sender: TObject; const ErrorInfo: TThreadErrorInfo);
 begin
   FLastRuntimeError := ErrorInfo.Message;
-  FLastTimeElapsed := FExecutionThread.LastTimeElapsed;
+  FLastTimeElapsed := TGraphExecutionThread(Sender).LastTimeElapsed;
 
   if ErrorInfo.Node <> nil then
   begin
@@ -1038,8 +1043,14 @@ procedure TNodeEditor.StopExecution;
 begin
   if FExecutionThread <> nil then
   begin
-    FExecutionThread.Stop;
+    var ExecutionThread := FExecutionThread;
     FExecutionThread := nil;
+    ExecutionThread.OnStarted := nil;
+    ExecutionThread.OnNodeExecuted := nil;
+    ExecutionThread.OnFinished := nil;
+    ExecutionThread.OnError := nil;
+    ExecutionThread.OnDebuggerPaused := nil;
+    ExecutionThread.Free;
   end;
 
   if FDebugger <> nil then
@@ -1170,6 +1181,12 @@ begin
   FPaintNodesSorted.Sort(TComparer<TCustomNode>.Construct(NodePaintCompare));
   FPaintNodesSortedNav.Sort(TComparer<TCustomNode>.Construct(NodePaintCompare));
   FPaintNodesDirty := False;
+end;
+
+procedure TNodeEditor.BeforeGraphChange(Sender: TObject);
+begin
+  if FExecutionThread <> nil then
+    StopExecution;
 end;
 
 procedure TNodeEditor.NodeGraphChanged(Sender: TObject);
@@ -1464,28 +1481,33 @@ end;
 
 procedure TNodeEditor.RemoveNode(ANode: TCustomNode);
 begin
+  StopExecution;
   FController.RemoveNode(ANode);
 end;
 
 procedure TNodeEditor.RemoveLink(ALink: TNodeLink);
 begin
+  StopExecution;
   FController.RemoveLink(ALink);
 end;
 
 procedure TNodeEditor.Clear;
 begin
+  StopExecution;
   FController.Clear;
   ResetStateAfterGraphReload;
 end;
 
 procedure TNodeEditor.Undo;
 begin
+  StopExecution;
   FController.Undo;
   ResetStateAfterGraphReload;
 end;
 
 procedure TNodeEditor.Redo;
 begin
+  StopExecution;
   FController.Redo;
   ResetStateAfterGraphReload;
 end;
@@ -1503,6 +1525,7 @@ begin
   if JSON.Trim.IsEmpty then
     Exit;
 
+  StopExecution;
   FController.LoadFromJSONText(JSON, Z, OX, OY);
 
   FZoom := Z;
@@ -1513,6 +1536,23 @@ begin
   InternalWorldChanged;
 end;
 
+procedure TNodeEditor.LoadPreparedGraph(AGraph: TNodeGraph);
+begin
+  if TThread.CurrentThread.ThreadID <> MainThreadID then
+    raise EInvalidOperation.Create('Prepared graphs must be published on the main thread');
+  StopExecution;
+  BeginUpdate;
+  FGraph.BeginUpdate;
+  try
+    FController.LoadPreparedGraph(AGraph);
+    ResetStateAfterGraphReload;
+    ResetView;
+  finally
+    FGraph.EndUpdate;
+    EndUpdate;
+  end;
+end;
+
 procedure TNodeEditor.SaveToFile(const AFileName: string);
 begin
   FController.SaveToFile(AFileName, FZoom, FOffsetX, FOffsetY);
@@ -1520,6 +1560,7 @@ end;
 
 procedure TNodeEditor.LoadFromFile(const AFileName: string);
 begin
+  StopExecution;
   FController.LoadFromFile(AFileName, FZoom, FOffsetX, FOffsetY);
 
   ResetStateAfterGraphReload;
@@ -1549,6 +1590,7 @@ end;
 
 procedure TNodeEditor.DeleteSelection;
 begin
+  StopExecution;
   FController.DeleteSelection;
   ResetStateAfterGraphReload;
 end;
@@ -2641,16 +2683,19 @@ end;
 
 procedure TNodeEditor.CutSelectionToClipboard;
 begin
+  StopExecution;
   FController.CutSelectionToClipboard;
 end;
 
 procedure TNodeEditor.PasteFromClipboard;
 begin
+  StopExecution;
   FController.PasteFromClipboard(SnapWorldPoint(ScreenToWorld(FLastMousePos)));
 end;
 
 procedure TNodeEditor.DuplicateSelection;
 begin
+  StopExecution;
   var W := ScreenToWorld(FLastMousePos);
   W.Offset(25, 25);
   FController.DuplicateSelection(SnapWorldPoint(W));
@@ -2823,15 +2868,24 @@ begin
   end;
 end;
 
-procedure TNodeEditor.ShowNodeSearchPopup(const Position: TPointF; const WorldPosition: TPointF);
+procedure TNodeEditor.ShowNodeSearchPopup(const Position: TPointF; const WorldPosition: TPointF; const SourcePinId: string);
 begin
+  // Keep a managed copy even if the original pin is deleted during ShowModal.
+  var RequestedPinId := SourcePinId;
   var Form := TFormNodeEditorSearch.CreateSearch(Self, FGraph.Registry);
   try
+    if RequestedPinId <> '' then
+      Form.FilterForPin(FGraph, FGraph.FindPinById(RequestedPinId));
     Form.Left := Round(EnsureRange(Position.X - Form.Width / 2, 0, Screen.Width - Form.Width));
     Form.Top := Round(EnsureRange(Position.Y - Form.Height / 2, 0, Screen.Height - Form.Height));
 
     if (Form.ShowModal = mrOk) and (Form.SelectedNodeType <> '') then
     begin
+      if RequestedPinId <> '' then
+      begin
+        FController.CreateNodeForLinkPin(Form.SelectedNodeType, RequestedPinId, SnapWorldPoint(WorldPosition));
+        Exit;
+      end;
       var N := FGraph.Registry.CreateNode(Form.SelectedNodeType, SnapWorldPoint(WorldPosition));
       try
         FController.AddNode(N);
@@ -2848,6 +2902,9 @@ end;
 
 procedure TNodeEditor.ResetStateAfterGraphReload;
 begin
+  SyncBreakpointsToDebugger;
+  FDebugger.ResetSession;
+  FCurrentDebugNode := nil;
   FHoveredNode := nil;
   FHoveredPin := nil;
   FHoveredLink := nil;
@@ -3426,28 +3483,7 @@ end;
 
 function TNodeEditor.FindCompatiblePinInNode(FromPin: TNodePin; TargetNode: TCustomNode): TNodePin;
 begin
-  if FromPin.Direction = TPinDirection.Output then
-  begin
-    for var i := 0 to TargetNode.InputCount - 1 do
-    begin
-      var TargetPin := TargetNode.GetInput(i);
-      if FromPin.CanAcceptMoreConnections and
-        TargetPin.CanAcceptMoreConnections and
-        FController.CanConnect(FromPin, TargetPin)
-        then
-        Exit(TargetPin);
-    end;
-  end
-  else
-  begin
-    for var i := 0 to TargetNode.OutputCount - 1 do
-    begin
-      var TargetPin := TargetNode.GetOutput(i);
-      if FController.CanConnect(TargetPin, FromPin) then
-        Exit(TargetPin);
-    end;
-  end;
-  Result := nil;
+  Result := FController.FindCompatiblePinInNode(FromPin, TargetNode);
 end;
 
 function TNodeEditor.InternalPinConnectingTry(X, Y: Single): Boolean;
@@ -3498,13 +3534,16 @@ begin
         end;
       end;
     end
-    else if Assigned(FOnCompatibleNodeRequest) then
-    begin
-      FController.RemoveLink(FReconnectLink);
-      FOnCompatibleNodeRequest(Self, FReconnectFixedPin, SnapWorldPoint(ScreenToWorld(X, Y)));
-    end
     else
-      ShowNodeSearchPopup(Screen.MousePos, FLastWorldMousePos);
+    begin
+      var FixedPin := FReconnectFixedPin;
+      var SourceId := FixedPin.Id;
+      FController.RemoveLink(FReconnectLink);
+      if Assigned(FOnCompatibleNodeRequest) then
+        FOnCompatibleNodeRequest(Self, FixedPin, SnapWorldPoint(ScreenToWorld(X, Y)))
+      else
+        ShowNodeSearchPopup(Screen.MousePos, FLastWorldMousePos, SourceId);
+    end;
   end  // Connect to pin
   else if GetPinUnderMouse(X, Y, TargetNode, TargetPin) then
   begin
@@ -3548,7 +3587,7 @@ begin
       if Assigned(FOnCompatibleNodeRequest) then
         FOnCompatibleNodeRequest(Self, FTempFromPin, SnapWorldPoint(ScreenToWorld(X, Y)))
       else
-        ShowNodeSearchPopup(Screen.MousePos, FLastWorldMousePos);
+        ShowNodeSearchPopup(Screen.MousePos, FLastWorldMousePos, FTempFromPin.Id);
     end;
   end;
 
@@ -3767,6 +3806,8 @@ end;
 
 procedure TNodeEditor.InternalMouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
 begin
+  if (FExecutionThread <> nil) and not FExecutionThread.Finished then
+    Exit;
   FLastMouseDownPos := PointF(X, Y);
   SetFocus;
   try

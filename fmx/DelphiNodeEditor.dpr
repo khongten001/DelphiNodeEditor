@@ -1,4 +1,4 @@
-program DelphiNodeEditor;
+﻿program DelphiNodeEditor;
 
 {.$DEFINE LOG}
 

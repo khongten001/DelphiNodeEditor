@@ -99,6 +99,7 @@ type
     FCommandDescription: string;
 
     procedure RemoveLinksToInput(APin: TNodePin);
+    function CanAddLink(FromPin, ToPin: TNodePin; IgnoreLink: TNodeLink = nil): Boolean;
     procedure TruncateUndo; inline;
 
   protected
@@ -120,6 +121,7 @@ type
     procedure RemoveNode(ANode: TCustomNode);
     procedure AddLink(ALink: TNodeLink; SkipChecking: Boolean = False);
     procedure RemoveLink(ALink: TNodeLink);
+    function ReconnectLink(ALink: TNodeLink; AOldPin, ANewPin: TNodePin): Boolean;
 
     function CheckInvariants(AErrors: TStrings = nil): boolean;
     function IsNodeIdUnique(const AId: string; AExcept: TCustomNode = nil): boolean;
@@ -135,6 +137,10 @@ type
     function FindPinById(const AId: string): TNodePin;
     function FindLinkById(const AId: string): TNodeLink;
     function CanConnect(P1, P2: TNodePin): Boolean;
+    function IsPinAvailable(APin: TNodePin): Boolean;
+    function CanConnectAvailable(P1, P2: TNodePin): Boolean;
+    function FindCompatiblePin(ASource: TNodePin; ANode: TCustomNode;
+      const APinName: string = ''): TNodePin;
     function LinkExists(FromPin, ToPin: TNodePin): Boolean;
 
     procedure Clear;
@@ -143,6 +149,9 @@ type
 
     function SaveGraphToJSON: TJSONObject;
     procedure LoadGraphFromJSON(AObj: TJSONObject; UseAlphaColor: Boolean);
+    // Exchange exclusively owned, prepared data without rebuilding nodes or links.
+    // A displayed graph must be exchanged on the UI thread.
+    procedure ExchangeContents(AGraph: TNodeGraph);
 
     function ValidateGraph: boolean;
     function ValidateGraphIssues(AIssues: TObjectList<TGraphValidationIssue>): boolean;
@@ -357,106 +366,139 @@ begin
   end;
 end;
 
+function TNodeGraph.CanAddLink(FromPin, ToPin: TNodePin; IgnoreLink: TNodeLink): Boolean;
+begin
+  Result := False;
+  if not CanConnect(FromPin, ToPin) then
+    Exit;
+  if FromPin.Direction <> TPinDirection.Output then
+    Exit(CanAddLink(ToPin, FromPin, IgnoreLink));
+  if not FNodes.Contains(FromPin.OwnerNode) or not FNodes.Contains(ToPin.OwnerNode) then
+    Exit;
+
+  var Pending := TList<TCustomNode>.Create;
+  var Visited := TList<TCustomNode>.Create;
+  try
+    Pending.Add(ToPin.OwnerNode);
+    while Pending.Count > 0 do
+    begin
+      var N := Pending.Last;
+      Pending.Delete(Pending.Count - 1);
+      if N = FromPin.OwnerNode then
+        Exit;
+      if Visited.Contains(N) then
+        Continue;
+      Visited.Add(N);
+      for var L in FLinks do
+      begin
+        if L = IgnoreLink then
+          Continue;
+        // An occupied single input will be replaced by the proposed link.
+        if (L.ToPin = ToPin) and not ToPin.AllowMultipleConnections then
+          Continue;
+        if (L.FromPin = FromPin) and not FromPin.AllowMultipleConnections then
+          Exit;
+        if L.FromPin.OwnerNode = N then
+          Pending.Add(L.ToPin.OwnerNode);
+      end;
+    end;
+    Result := True;
+  finally
+    Visited.Free;
+    Pending.Free;
+  end;
+end;
+
 procedure TNodeGraph.AddLink(ALink: TNodeLink; SkipChecking: Boolean);
-var
-  OutPin, InPin: TNodePin;
-  OutNode, InNode: TCustomNode;
 begin
   if ALink = nil then
     Exit;
-
-  if (ALink.FromPin = nil) or (ALink.ToPin = nil) then
+  if not CanAddLink(ALink.FromPin, ALink.ToPin) then
+  begin
+    ALink.Free;
+    Exit;
+  end;
+  if ALink.FromPin.Direction <> TPinDirection.Output then
+  begin
+    var P := ALink.FromPin;
+    ALink.FromPin := ALink.ToPin;
+    ALink.ToPin := P;
+  end;
+  if LinkExists(ALink.FromPin, ALink.ToPin) then
   begin
     ALink.Free;
     Exit;
   end;
 
-  if not CanConnect(ALink.FromPin, ALink.ToPin) then
-  begin
-    ALink.Free;
-    Exit;
+  BeginUpdate;
+  try
+    if not ALink.ToPin.AllowMultipleConnections then
+      RemoveLinksToInput(ALink.ToPin);
+    if not FNodes.HasEdge(ALink.FromPin.OwnerNode, ALink.ToPin.OwnerNode) then
+      FNodes.AddEdge(ALink.FromPin.OwnerNode, ALink.ToPin.OwnerNode);
+    FLinks.Add(ALink);
+    if Assigned(FOnLinkAdded) then
+      FOnLinkAdded(Self, ALink);
+  finally
+    EndUpdate;
   end;
-
-  if ALink.FromPin.Direction = TPinDirection.Output then
-  begin
-    OutPin := ALink.FromPin;
-    InPin := ALink.ToPin;
-  end
-  else
-  begin
-    OutPin := ALink.ToPin;
-    InPin := ALink.FromPin;
-  end;
-
-  ALink.FromPin := OutPin;
-  ALink.ToPin := InPin;
-
-  OutNode := OutPin.OwnerNode;
-  InNode := InPin.OwnerNode;
-
-  if not SkipChecking then
-    if LinkExists(OutPin, InPin) then
-    begin
-      ALink.Free;
-      Exit;
-    end;
-
-  if not InPin.AllowMultipleConnections then
-    RemoveLinksToInput(InPin);
-
-  if not SkipChecking then
-  begin
-    if FNodes.Contains(OutNode) and FNodes.Contains(InNode) then
-    begin
-      if not FNodes.HasEdge(OutNode, InNode) then
-      begin
-        if FNodes.CanCreateCycle(OutNode, InNode) then
-        begin
-          ALink.Free;
-          Exit;
-        end;
-        FNodes.AddEdge(OutNode, InNode);
-      end;
-    end;
-  end
-  else
-    FNodes.AddEdge(OutNode, InNode, True);
-
-  FLinks.Add(ALink);
-
-  if Assigned(FOnLinkAdded) then
-    FOnLinkAdded(Self, ALink);
-
-  DoGraphChanged;
 end;
 
 procedure TNodeGraph.RemoveLink(ALink: TNodeLink);
-var
-  NFrom, NTo: TCustomNode;
 begin
-  if ALink = nil then
+  if (ALink = nil) or not FLinks.Contains(ALink) then
     Exit;
-
-  NFrom := nil;
-  NTo := nil;
-
-  if FLinks.Remove(ALink) <= 0 then
-    Exit;
-
-  if Assigned(FOnLinkRemoved) then
-    FOnLinkRemoved(Self, ALink);
-
-  if (ALink.FromPin <> nil) and (ALink.FromPin.OwnerNode <> nil) then
-    NFrom := ALink.FromPin.OwnerNode;
-
-  if (ALink.ToPin <> nil) and (ALink.ToPin.OwnerNode <> nil) then
-    NTo := ALink.ToPin.OwnerNode;
-
-  if (NFrom <> nil) and (NTo <> nil) then
-    if not HasLinksBetweenNodes(NFrom, NTo) then
+  // Extract transfers ownership; event subscribers can still inspect the link.
+  FLinks.Extract(ALink);
+  try
+    var NFrom := ALink.FromPin.OwnerNode;
+    var NTo := ALink.ToPin.OwnerNode;
+    if (NFrom <> nil) and (NTo <> nil) and not HasLinksBetweenNodes(NFrom, NTo) then
       FNodes.RemoveEdge(NFrom, NTo);
+    if Assigned(FOnLinkRemoved) then
+      FOnLinkRemoved(Self, ALink);
+  finally
+    ALink.Free;
+    DoGraphChanged;
+  end;
+end;
 
-  DoGraphChanged;
+function TNodeGraph.ReconnectLink(ALink: TNodeLink; AOldPin, ANewPin: TNodePin): Boolean;
+begin
+  Result := False;
+  if (ALink = nil) or not FLinks.Contains(ALink) or (ANewPin = nil) then
+    Exit;
+  var FromPin := ALink.FromPin;
+  var ToPin := ALink.ToPin;
+  if AOldPin = FromPin then
+    FromPin := ANewPin
+  else if AOldPin = ToPin then
+    ToPin := ANewPin
+  else
+    Exit;
+  if (FromPin.Direction <> TPinDirection.Output) or
+    (ToPin.Direction <> TPinDirection.Input) or not CanAddLink(FromPin, ToPin, ALink) then
+    Exit;
+  for var L in FLinks do
+    if (L <> ALink) and (L.FromPin = FromPin) and (L.ToPin = ToPin) then
+      Exit;
+
+  BeginUpdate;
+  try
+    FLinks.Extract(ALink);
+    if not HasLinksBetweenNodes(ALink.FromPin.OwnerNode, ALink.ToPin.OwnerNode) then
+      FNodes.RemoveEdge(ALink.FromPin.OwnerNode, ALink.ToPin.OwnerNode);
+    if not ToPin.AllowMultipleConnections then
+      RemoveLinksToInput(ToPin);
+    ALink.FromPin := FromPin;
+    ALink.ToPin := ToPin;
+    if not FNodes.HasEdge(FromPin.OwnerNode, ToPin.OwnerNode) then
+      FNodes.AddEdge(FromPin.OwnerNode, ToPin.OwnerNode);
+    FLinks.Add(ALink);
+    Result := True;
+  finally
+    EndUpdate;
+  end;
 end;
 
 function TNodeGraph.HasLinksBetweenNodes(ANodeA, ANodeB: TCustomNode): boolean;
@@ -779,7 +821,45 @@ begin
     Exit;
   end;
 
-  Result := (OutPin.PinType.TypeId = InPin.PinType.TypeId) or OutPin.PinType.IsAny or InPin.PinType.IsAny;
+  Result := False;
+end;
+
+function TNodeGraph.IsPinAvailable(APin: TNodePin): Boolean;
+begin
+  Result := False;
+  if (APin = nil) or (APin.OwnerNode = nil) or APin.Hidden then
+    Exit;
+  if APin.OwnerNode.VisualKind = TNodeVisualKind.Comment then
+    Exit;
+  if APin.AllowMultipleConnections then
+    Exit(True);
+  if not FNodes.Contains(APin.OwnerNode) then
+    Exit(APin.CanAcceptMoreConnections);
+  // The model is authoritative even when no editor updates Connected flags.
+  for var L in FLinks do
+    if (L.FromPin = APin) or (L.ToPin = APin) then
+      Exit;
+  Result := True;
+end;
+
+function TNodeGraph.CanConnectAvailable(P1, P2: TNodePin): Boolean;
+begin
+  Result := IsPinAvailable(P1) and IsPinAvailable(P2) and CanConnect(P1, P2);
+end;
+
+function TNodeGraph.FindCompatiblePin(ASource: TNodePin; ANode: TCustomNode;
+  const APinName: string): TNodePin;
+begin
+  Result := nil;
+  if (ANode = nil) or not IsPinAvailable(ASource) then
+    Exit;
+  var Count := if ASource.Direction = TPinDirection.Output then ANode.InputCount else ANode.OutputCount;
+  for var I := 0 to Count - 1 do
+  begin
+    var Pin := if ASource.Direction = TPinDirection.Output then ANode.GetInput(I) else ANode.GetOutput(I);
+    if (APinName.IsEmpty or (Pin.Name = APinName)) and CanConnectAvailable(ASource, Pin) then
+      Exit(Pin);
+  end;
 end;
 
 function TNodeGraph.LinkExists(FromPin, ToPin: TNodePin): Boolean;
@@ -824,30 +904,9 @@ procedure TNodeGraph.RemoveLinksToInput(APin: TNodePin);
 begin
   if APin = nil then
     Exit;
-
   for var i := FLinks.Count - 1 downto 0 do
     if FLinks[i].ToPin = APin then
-    begin
-      var Link := FLinks[i];
-      FLinks.Delete(i);
-
-      if Assigned(FOnLinkRemoved) then
-        FOnLinkRemoved(Self, Link);
-
-      var NFrom: TCustomNode := nil;
-      var NTo: TCustomNode := nil;
-      if (Link.FromPin <> nil) and (Link.FromPin.OwnerNode <> nil) then
-        NFrom := Link.FromPin.OwnerNode;
-
-      if (Link.ToPin <> nil) and (Link.ToPin.OwnerNode <> nil) then
-        NTo := Link.ToPin.OwnerNode;
-
-      if (NFrom <> nil) and (NTo <> nil) then
-        if not HasLinksBetweenNodes(NFrom, NTo) then
-          FNodes.RemoveEdge(NFrom, NTo);
-    end;
-
-  DoGraphChanged;
+      RemoveLink(FLinks[i]);
 end;
 
 function TNodeGraph.PinHasIncomingLink(APin: TNodePin): boolean;
@@ -903,8 +962,11 @@ end;
 
 procedure TNodeGraph.ExecuteCancel;
 begin
+  var BeforeJSON := FCommandBeforeJson;
   FCommandBeforeJson := '';
   FCommandDescription := '';
+  if BeforeJSON <> '' then
+    LoadGraphFromJSONText(Self, BeforeJSON, True);
 end;
 
 procedure TNodeGraph.ExecuteEnd;
@@ -912,7 +974,8 @@ begin
   try
     ExecuteJSONSnapshotCommand(FCommandBeforeJson, CaptureJSONText, FCommandDescription);
   finally
-    ExecuteCancel;
+    FCommandBeforeJson := '';
+    FCommandDescription := '';
   end;
 end;
 
@@ -923,7 +986,12 @@ begin
 
   FExecutingCommand := True;
   try
-    ACommand.DoExecute;
+    try
+      ACommand.DoExecute;
+    except
+      ACommand.Free;
+      raise;
+    end;
   finally
     FExecutingCommand := False;
   end;
@@ -1076,46 +1144,67 @@ end;
 
 procedure TNodeGraph.LoadGraphFromJSON(AObj: TJSONObject; UseAlphaColor: Boolean);
 begin
-  BeginUpdate;
+  if AObj = nil then
+    raise ENodeEditorGraphException.Create('Graph data is missing');
+  var Temp := TNodeGraph.Create;
   try
-    Clear;
-
-    var NodesArr := AObj.GetValue<TJSONArray>('nodes', nil);
-    if NodesArr <> nil then
+    var NodesArr := AObj.GetValue<TJSONArray>('nodes');
+    for var Item in NodesArr do
     begin
-      for var i := 0 to NodesArr.Count - 1 do
-      begin
-        var NodeObj := NodesArr.Items[i] as TJSONObject;
-        var NodeType := NodeObj.GetValue('type', 'default');
-
-        var N := FRegistry.CreateNode(NodeType, PointF(NodeObj.GetValue<Single>('x', 0.0), NodeObj.GetValue<Single>('y', 0.0)));
+      var NodeObj := Item as TJSONObject;
+      var N := FRegistry.CreateNode(NodeObj.GetValue('type', 'default'), TPointF.Zero);
+      try
         N.LoadFromJSON(NodeObj, False, UseAlphaColor);
-        FNodes.Add(N);
+      except
+        N.Free;
+        raise;
       end;
+      Temp.AddNode(N);
     end;
-
     var LinksArr := AObj.GetValue<TJSONArray>('links', nil);
     if LinksArr <> nil then
-    begin
-      for var i := 0 to LinksArr.Count - 1 do
+      for var Item in LinksArr do
       begin
-        var LinkObj := LinksArr.Items[i] as TJSONObject;
-        var FromPin := FindPinById(LinkObj.GetValue('fromPinId', ''));
-        var ToPin := FindPinById(LinkObj.GetValue('toPinId', ''));
-
-        if (FromPin <> nil) and (ToPin <> nil) and CanConnect(FromPin, ToPin) then
-        begin
-          var L := TNodeLink.Create(FromPin, ToPin);
-          L.Id := LinkObj.GetValue('id', L.Id);
-          // AddLink handles FLinks and FNodes sync
-          AddLink(L);
-        end;
+        var LinkObj := Item as TJSONObject;
+        var FromPin := Temp.FindPinById(LinkObj.GetValue('fromPinId', ''));
+        var ToPin := Temp.FindPinById(LinkObj.GetValue('toPinId', ''));
+        if (FromPin = nil) or (ToPin = nil) or not Temp.CanAddLink(FromPin, ToPin) or
+          Temp.LinkExists(FromPin, ToPin) then
+          raise ENodeEditorGraphException.Create('Invalid graph link');
+        // Loading must never silently replace an earlier serialized connection.
+        if not ToPin.AllowMultipleConnections and Temp.PinHasIncomingLink(ToPin) then
+          raise ENodeEditorGraphException.Create('Multiple connections to a single input');
+        var L := TNodeLink.Create(FromPin, ToPin);
+        L.Id := LinkObj.GetValue('id', L.Id);
+        Temp.AddLink(L);
       end;
-    end;
+    if not Temp.CheckInvariants then
+      raise ENodeEditorGraphException.Create('Invalid graph structure');
+
+    // Commit only after all nodes, pins and links have been validated.
+    var OldNodes := FNodes;
+    var OldLinks := FLinks;
+    FNodes := Temp.FNodes;
+    FLinks := Temp.FLinks;
+    Temp.FNodes := OldNodes;
+    Temp.FLinks := OldLinks;
   finally
-    EndUpdate;
-    DoGraphChanged;
+    Temp.Free;
   end;
+  DoGraphChanged;
+end;
+
+procedure TNodeGraph.ExchangeContents(AGraph: TNodeGraph);
+begin
+  if (AGraph = nil) or (AGraph = Self) then
+    raise ENodeEditorGraphException.Create('A separate prepared graph is required');
+  var OldNodes := FNodes;
+  var OldLinks := FLinks;
+  FNodes := AGraph.FNodes;
+  FLinks := AGraph.FLinks;
+  AGraph.FNodes := OldNodes;
+  AGraph.FLinks := OldLinks;
+  DoGraphChanged;
 end;
 
 function TNodeGraph.TopologicalSortDataNodes(AList: TList<TCustomNode>): integer;
@@ -1258,7 +1347,7 @@ begin
   begin
     var L := TNodeLink(FLinks[i]);
     if (L.FromPin = APin) or (L.ToPin = APin) then
-      FLinks.Delete(i);
+      RemoveLink(L);
   end;
 
   Result := N.RemovePin(APin);
@@ -1407,8 +1496,20 @@ function TNodeGraph.GetCompatibleNodesForPin(APin: TNodePin): TStringList;
 begin
   Result := TStringList.Create;
   try
+    if not IsPinAvailable(APin) then
+      Exit;
     for var Item in FRegistry do
-      Result.Add(Item.NodeType);
+    begin
+      if Item.Hidden then
+        Continue;
+      var Node := FRegistry.CreateNode(Item.NodeType, TPointF.Zero);
+      try
+        if FindCompatiblePin(APin, Node) <> nil then
+          Result.Add(Item.NodeType);
+      finally
+        Node.Free;
+      end;
+    end;
   except
     Result.Free;
     raise;

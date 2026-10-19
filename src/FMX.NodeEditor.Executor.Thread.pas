@@ -38,7 +38,6 @@ type
     FOnError: TThreadErrorEvent;
     FOnDebuggerPaused: TDebuggerPauseThreadEvent;
 
-    FSyncNode: TExecutableNode;
     FPausedNode: TCustomNode;
     FPausedPin: TNodePin;
 
@@ -48,7 +47,6 @@ type
     procedure FillErrorInfo(AErrorCode: integer; const AMessage: string; ANode: TExecutableNode);
 
     procedure DoStarted;
-    procedure DoNodeExecuted;
     procedure DoFinished;
     procedure DoError;
     procedure DoDebuggerPaused;
@@ -89,7 +87,7 @@ uses
 constructor TGraphExecutionThread.Create(AGraph: TNodeGraph; AStartNode: TExecutableNode; ADebugger: TGraphDebugger);
 begin
   inherited Create(True);
-  FreeOnTerminate := True;
+  FreeOnTerminate := False;
 
   FExecutor := TGraphExecutor.Create(AGraph);
   FExecutor.Debugger := ADebugger;
@@ -97,7 +95,6 @@ begin
   FStartNode := AStartNode;
   FSuccess := True;
   FErrorMessage := '';
-  FSyncNode := nil;
   FPausedNode := nil;
   FPausedPin := nil;
 
@@ -109,6 +106,8 @@ end;
 
 destructor TGraphExecutionThread.Destroy;
 begin
+  Stop;
+  ShutdownThread;
   if (FExecutor <> nil) and (FExecutor.Debugger <> nil) then
   begin
     var Proc := HandleDebuggerPaused;
@@ -186,12 +185,6 @@ begin
     FOnStarted(Self);
 end;
 
-procedure TGraphExecutionThread.DoNodeExecuted;
-begin
-  if Assigned(FOnNodeExecuted) and (FSyncNode <> nil) then
-    FOnNodeExecuted(Self, FSyncNode);
-end;
-
 procedure TGraphExecutionThread.DoFinished;
 begin
   if Assigned(FOnFinished) then
@@ -212,15 +205,20 @@ end;
 
 procedure TGraphExecutionThread.HandleContextNodeExecuted(AContext: TNodeExecutionContext; ANode: TExecutableNode);
 begin
-  FSyncNode := ANode;
-  Synchronize(DoNodeExecuted);
+  var Node := ANode;
+  Queue(
+    procedure
+    begin
+      if Assigned(FOnNodeExecuted) then
+        FOnNodeExecuted(Self, Node);
+    end);
 end;
 
 procedure TGraphExecutionThread.HandleDebuggerPaused(ANode: TCustomNode; APin: TNodePin; const Context: INodeExecutionContext);
 begin
   FPausedNode := ANode;
   FPausedPin := APin;
-  Synchronize(DoDebuggerPaused);
+  Queue(DoDebuggerPaused);
 end;
 
 procedure TGraphExecutionThread.Execute;
@@ -232,7 +230,7 @@ begin
   var SW := TStopwatch.StartNew;
   try
     try
-      Synchronize(DoStarted);
+      Queue(DoStarted);
 
       if FStartNode = nil then
       begin
@@ -240,7 +238,7 @@ begin
         FErrorMessage := 'Start node is nil';
         FillErrorInfo(integer(TGraphExecutionError.InvalidStartNode), FErrorMessage, nil);
         SW.Stop;
-        Synchronize(DoError);
+        Queue(DoError);
         Exit;
       end;
 
@@ -263,7 +261,7 @@ begin
 
         FillErrorInfo(integer(FExecutor.LastError), FErrorMessage, FailedNode);
         SW.Stop;
-        Synchronize(DoError);
+        Queue(DoError);
       end;
     except
       on E: ENodeDebuggerPause do
@@ -293,14 +291,14 @@ begin
 
         FillErrorInfo(-1, FErrorMessage, FailedNode);
         SW.Stop;
-        Synchronize(DoError);
+        Queue(DoError);
       end;
     end;
   finally
     SW.Stop;
     FLastTimeElapsed := SW.Elapsed;
+    Queue(DoFinished);
   end;
-  Synchronize(DoFinished);
 end;
 
 end.

@@ -164,7 +164,9 @@ procedure TNodeEditorDebugger.Stop;
 begin
   if FThread <> nil then
   begin
-    FThread.Stop;
+    FThread.OnFinished := nil;
+    FThread.OnError := nil;
+    FThread.OnDebuggerPaused := nil;
     FreeAndNil(FThread);
   end;
 

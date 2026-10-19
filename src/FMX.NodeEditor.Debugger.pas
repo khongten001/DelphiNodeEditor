@@ -3,7 +3,7 @@
 interface
 
 uses
-  System.Generics.Collections, System.Classes, System.SysUtils, System.Rtti,
+  System.Generics.Collections, System.SyncObjs, System.Classes, System.SysUtils, System.Rtti,
   FMX.NodeEditor.Types, FMX.NodeEditor.Node, FMX.NodeEditor.Graph,
   FMX.NodeEditor.Executor.Runtime, FMX.NodeEditor.Debug.Intf;
 
@@ -58,8 +58,10 @@ type
     FWatches: TObjectList<TWatchItem>;
     FTrace: TObjectList<TExecutionTraceEntry>;
 
+    FResumeEvent: TEvent;
     FIsPaused: Boolean;
     FStepMode: TDebugStepMode;
+    FStepDepth: Integer;
     FPauseRequested: Boolean;
     FLastSteppedNode: TCustomNode;
 
@@ -226,6 +228,7 @@ constructor TGraphDebugger.Create(AGraph: TNodeGraph);
 begin
   inherited Create;
   FGraph := AGraph;
+  FResumeEvent := TEvent.Create(nil, True, True, '');
   FBreakpoints := TObjectList<TBreakpoint>.Create(True);
   FExecutionStack := TObjectList<TExecutionStackFrame>.Create(True);
   FWatches := TObjectList<TWatchItem>.Create(True);
@@ -242,6 +245,7 @@ end;
 
 destructor TGraphDebugger.Destroy;
 begin
+  FResumeEvent.Free;
   FTrace.Free;
   FWatches.Free;
   FExecutionStack.Free;
@@ -383,6 +387,7 @@ begin
   FIsPaused := False;
   FStepMode := TDebugStepMode.None;
   FLastSteppedNode := nil;
+  FResumeEvent.SetEvent;
 end;
 
 procedure TGraphDebugger.StepOver;
@@ -390,7 +395,9 @@ begin
   FPauseRequested := False;
   FIsPaused := False;
   FStepMode := TDebugStepMode.StepOver;
+  FStepDepth := FExecutionStack.Count;
   FLastSteppedNode := nil;
+  FResumeEvent.SetEvent;
 end;
 
 procedure TGraphDebugger.StepInto;
@@ -399,6 +406,7 @@ begin
   FIsPaused := False;
   FStepMode := TDebugStepMode.StepInto;
   FLastSteppedNode := nil;
+  FResumeEvent.SetEvent;
 end;
 
 function TGraphDebugger.EvaluateCondition(BP: TBreakpoint; AContext: INodeExecutionContext): Boolean;
@@ -538,22 +546,25 @@ begin
           FStepMode := TDebugStepMode.None;
         end;
       TDebugStepMode.StepOver:
+        if FExecutionStack.Count <= FStepDepth then
         begin
-          if FLastSteppedNode = nil then
-            FLastSteppedNode := ANode
-          else if FLastSteppedNode <> ANode then
-          begin
-            Result := True;
-            FIsPaused := True;
-            FStepMode := TDebugStepMode.None;
-            FLastSteppedNode := nil;
-          end;
+          Result := True;
+          FIsPaused := True;
+          FStepMode := TDebugStepMode.None;
         end;
     end;
   end;
 
   if Result and Assigned(FOnPaused) then
+  begin
+    FResumeEvent.ResetEvent;
     FOnPaused(ANode, APin, AContext);
+    while FResumeEvent.WaitFor(50) <> wrSignaled do
+      CheckThreadStopped;
+    CheckThreadStopped;
+    // Resume this exact stack frame instead of unwinding it through an exception.
+    Result := False;
+  end;
 end;
 
 end.

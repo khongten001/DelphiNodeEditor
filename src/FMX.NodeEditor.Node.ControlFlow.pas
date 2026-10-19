@@ -621,8 +621,14 @@ begin
   var Duration := NodeValueToFloatDef(AContext.GetInputValueOrVar(FDurationPin, 'Duration'), 0);
   if Duration > 0 then
   begin
-    CheckThreadStopped;
-    Sleep(Trunc(Duration));
+    var Remaining := Trunc(Duration);
+    while Remaining > 0 do
+    begin
+      CheckThreadStopped;
+      var Slice := if Remaining > 25 then 25 else Integer(Remaining);
+      Sleep(Slice);
+      Dec(Remaining, Slice);
+    end;
     CheckThreadStopped;
   end;
 

@@ -3,9 +3,9 @@
 interface
 
 uses
-  System.Classes, System.SysUtils, System.Types, FMX.Controls, FMX.Dialogs,
+  System.Classes, System.SysUtils, System.SyncObjs, System.Types, FMX.Controls, FMX.Dialogs,
   System.JSON, FMX.NodeEditor, FMX.NodeEditor.Node, System.Generics.Collections,
-  FMX.NodeEditor.Types, FMX.NodeEditor.Parser;
+  FMX.NodeEditor.Types, FMX.NodeEditor.Parser, FMX.NodeEditor.Graph;
 
 {$SCOPEDENUMS ON}
 
@@ -68,29 +68,83 @@ type
     procedure SetupPins; override;
   end;
 
+  TJsonImportFinishedEvent = procedure(Sender: TObject; Success: Boolean;
+    const ErrorMessage: string) of object;
+
   TJsonNodeEditor = class(TGraphParser)
   private
-    FNodeProgressCnt, FNodeProgressIdx: Int64;
     FNodeEditor: TNodeEditor;
     FLoading: Boolean;
+    FImportThread: TThread;
+    FProgressLock: TCriticalSection;
+    FOnImportFinished: TJsonImportFinishedEvent;
     procedure RegisterJsonNodes;
-    function JsonKindToNodeType(AData: TJSONValue): string;
-    function CreateNodeFromJSONData(const AName: string; AData: TJSONValue; const Position: TPointF; ADepth, AIndex: integer; Direct: Boolean): TJsonNode;
-    procedure BuildGraphFromJSONData(AParent: TJsonNode; AData: TJSONValue; ADepth: integer; var ARow: integer);
+    procedure StartImport(const Value, FileName: string);
+    procedure FinishImport(AThread: TThread);
     function FindLinkedChildNode(AFromPin: TNodePin): TJsonNode;
     function BuildJSONFromNode(ANode: TJsonNode): TJSONValue;
     function GetRootJsonNode: TJsonNode;
+  protected
+    procedure SetProgress(Value: Single; const Msg: string = ''); override;
   public
     procedure Clear; override;
     procedure LoadFromString(const Value: string); override;
+    procedure LoadFromStringAsync(const Value: string);
+    procedure LoadFromFileAsync(const FileName: string);
+    procedure CancelImport;
+    // Cancels queued publication too; no completion callback is delivered.
+    procedure CancelImportAndWait;
+    function GetProgress: Single; override;
+    function GetProgressMsg: string; override;
     function SaveToString(const Formatted: Boolean = True): string; override;
     constructor Create(AEditor: TNodeEditor); override;
+    destructor Destroy; override;
+    property IsLoading: Boolean read FLoading;
+    property OnImportFinished: TJsonImportFinishedEvent read FOnImportFinished write FOnImportFinished;
   end;
 
 implementation
 
 uses
   System.IOUtils, System.Math;
+
+type
+  EJsonImportCancelled = class(EAbort);
+  TJsonBuildProgress = procedure(Value: Single; const Msg: string) of object;
+
+  TJsonBuildItem = record
+    Parent: TJsonNode;
+    Data: TJSONValue;
+    Name: string;
+    Depth, Index: Integer;
+  end;
+
+  TJsonGraphBuilder = class
+  private
+    FWorker: TThread;
+    FProgress: TJsonBuildProgress;
+    procedure CheckCancelled;
+    function CreateNode(const Item: TJsonBuildItem; Row: Integer): TJsonNode;
+    function CountNodes(Data: TJSONValue): Int64;
+  public
+    constructor Create(AWorker: TThread; AProgress: TJsonBuildProgress);
+    function Build(const Value: string): TNodeGraph;
+  end;
+
+  TJsonImportThread = class(TThread)
+  private
+    FOwner: TJsonNodeEditor;
+    FValue, FFileName, FErrorMessage: string;
+    FResult: TNodeGraph;
+    function ReadInput: string;
+    procedure Deliver;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(AOwner: TJsonNodeEditor; const Value, FileName: string);
+    destructor Destroy; override;
+    function Cancelled: Boolean;
+  end;
 
 function JsonKindToStr(AKind: TJSONNodeKind): string;
 begin
@@ -340,6 +394,7 @@ end;
 constructor TJsonNodeEditor.Create(AEditor: TNodeEditor);
 begin
   inherited Create(AEditor);
+  FProgressLock := TCriticalSection.Create;
   FNodeEditor := AEditor;
   RegisterJsonNodes;
 end;
@@ -415,190 +470,417 @@ end;
 
 procedure TJsonNodeEditor.Clear;
 begin
+  CancelImportAndWait;
   FNodeEditor.Clear;
 end;
 
-function TJsonNodeEditor.JsonKindToNodeType(AData: TJSONValue): string;
+{ TJsonGraphBuilder }
+
+constructor TJsonGraphBuilder.Create(AWorker: TThread; AProgress: TJsonBuildProgress);
 begin
-  case JSONTypeToJsonKind(AData) of
-    TJSONNodeKind.object:
-      Result := 'json.object';
-    TJSONNodeKind.array:
-      Result := 'json.array';
-    TJSONNodeKind.string:
-      Result := 'json.string';
-    TJSONNodeKind.Number:
-      Result := 'json.number';
-    TJSONNodeKind.Boolean:
-      Result := 'json.boolean';
-    TJSONNodeKind.Null:
-      Result := 'json.null';
-  else
-    Result := 'json.null';
-  end;
+  inherited Create;
+  FWorker := AWorker;
+  FProgress := AProgress;
 end;
 
-function TJsonNodeEditor.CreateNodeFromJSONData(const AName: string; AData: TJSONValue; const Position: TPointF; ADepth, AIndex: integer; Direct: Boolean): TJsonNode;
+procedure TJsonGraphBuilder.CheckCancelled;
 begin
-  var TitleText: string;
-  if AName <> '' then
-    TitleText := AName
-  else if ADepth = 0 then
-    TitleText := 'ROOT'
-  else
-    TitleText := '[' + AIndex.ToString + ']';
+  if (FWorker <> nil) and TThread.CheckTerminated then
+    raise EJsonImportCancelled.Create('JSON import cancelled');
+end;
 
-  Result := FNodeEditor.Graph.Registry.CreateNode(JsonKindToNodeType(AData), Position) as TJsonNode;
-  Result.JsonName := AName;
-
-  case Result.JsonKind of
-    TJSONNodeKind.object:
-      Result.Title := TitleText + ': Object';
-    TJSONNodeKind.array:
-      begin
-        Result.Title := TitleText + ': Array';
-        Result.Collapsed := True;
-      end;
-    TJSONNodeKind.string:
-      begin
-        Result.Title := TitleText + ': String';
-        var V := Result.FindValue('value');
-        if V <> nil then
-          V.StringValue := TJSONString(AData).Value;
-      end;
-    TJSONNodeKind.Number:
-      begin
-        Result.Title := TitleText + ': Number';
-        var V := Result.FindValue('value');
-        if V <> nil then
-        try
-          V.FloatValue := TJSONNumber(AData).AsDouble;
-        except
-          V.FloatValue := 0;
+function TJsonGraphBuilder.CountNodes(Data: TJSONValue): Int64;
+begin
+  Result := 0;
+  var Pending := TStack<TJSONValue>.Create;
+  try
+    Pending.Push(Data);
+    while Pending.Count > 0 do
+    begin
+      CheckCancelled;
+      var Item := Pending.Pop;
+      Inc(Result);
+      if Item is TJSONObject then
+        for var Pair in TJSONObject(Item) do
+        begin
+          CheckCancelled;
+          Pending.Push(Pair.JsonValue);
+        end
+      else if Item is TJSONArray then
+        for var Child in TJSONArray(Item) do
+        begin
+          CheckCancelled;
+          Pending.Push(Child);
         end;
-      end;
-    TJSONNodeKind.Boolean:
-      begin
-        Result.Title := TitleText + ': Boolean';
-        var V := Result.FindValue('value');
-        if V <> nil then
-          V.BooleanValue := TJSONBool(AData).AsBoolean;
-      end;
-    TJSONNodeKind.Null:
-      Result.Title := TitleText + ': Null';
+    end;
+  finally
+    Pending.Free;
   end;
-  Result.ZOrder := FNodeEditor.Graph.Nodes.Count + 1;
-
-  if Direct then
-    FNodeEditor.Graph.AddNode(Result, True)
-  else
-    FNodeEditor.Controller.AddNode(Result, True);
 end;
 
-procedure TJsonNodeEditor.BuildGraphFromJSONData(AParent: TJsonNode; AData: TJSONValue; ADepth: integer; var ARow: integer);
+function TJsonGraphBuilder.CreateNode(const Item: TJsonBuildItem; Row: Integer): TJsonNode;
 begin
-  if (AParent = nil) or (AData = nil) then
-    Exit;
-
-  if AData is TJSONObject then
-  begin
-    var Obj := TJSONObject(AData);
-    Inc(FNodeProgressCnt, Obj.Count);
-
-    for var i := 0 to Obj.Count - 1 do
+  CheckCancelled;
+  // Concrete, detached JSON nodes only: no access to the live editor or registry.
+  if Item.Data is TJSONObject then
+    Result := TJsonObjectNode.Create
+  else if Item.Data is TJSONArray then
+    Result := TJsonArrayNode.Create
+  else if Item.Data is TJSONString then
+    Result := TJsonStringNode.Create
+  else if Item.Data is TJSONNumber then
+    Result := TJsonNumberNode.Create
+  else if Item.Data is TJSONBool then
+    Result := TJsonBooleanNode.Create
+  else
+    Result := TJsonNullNode.Create;
+  try
+    Result.SetupPins;
+    Result.JsonName := Item.Name;
+    if Item.Parent = nil then
     begin
-      var FieldName := Obj.Pairs[i].JsonString.Value;
-      var ChildData := Obj.Pairs[i].JsonValue;
-
-      var X: Single := 80 + ADepth * 350;
-      var Y: Single := 60 + ARow * 140;
-      Inc(ARow);
-
-      Inc(FNodeProgressIdx);
-      SetProgress(FNodeProgressIdx / FNodeProgressCnt - 0.1, 'Graph building');
-
-      var ChildNode := CreateNodeFromJSONData(FieldName, ChildData, PointF(X, Y), ADepth + 1, i, True);
-      var ParentOut := AParent.AddJsonChildOutput(FieldName);
-      var ChildIn := ChildNode.GetInput(0);
-      FNodeEditor.Graph.AddLink(TNodeLink.Create(ParentOut, ChildIn), False);
-
-      BuildGraphFromJSONData(ChildNode, ChildData, ADepth + 1, ARow);
-    end;
-  end
-  else if AData is TJSONArray then
-  begin
-    var Arr := TJSONArray(AData);
-    Inc(FNodeProgressCnt, Arr.Count);
-
-    for var i := 0 to Arr.Count - 1 do
+      Result.X := 40;
+      Result.Y := 60;
+    end
+    else
     begin
-      var FieldName := 'Item ' + i.ToString;
-      var ChildData := Arr.Items[i];
-
-      var X: Single := 80 + ADepth * 350;
-      var Y: Single := 60 + ARow * 140;
-      Inc(ARow);
-
-      Inc(FNodeProgressIdx);
-      SetProgress(FNodeProgressIdx / FNodeProgressCnt - 0.1, 'Graph building');
-
-      var ChildNode := CreateNodeFromJSONData(FieldName, ChildData, PointF(X, Y), ADepth + 1, i, True);
-      var ParentOut := AParent.AddJsonChildOutput(FieldName);
-      ParentOut.DisplayName := '[Item ' + i.ToString + ']';
-      var ChildIn := ChildNode.GetInput(0);
-      FNodeEditor.Graph.AddLink(TNodeLink.Create(ParentOut, ChildIn), False);
-
-      BuildGraphFromJSONData(ChildNode, ChildData, ADepth + 1, ARow);
+      Result.X := 80 + Item.Depth * 350;
+      Result.Y := 60 + Row * 140;
     end;
+    case Result.JsonKind of
+      TJSONNodeKind.Object: Result.Title := Item.Name + ': Object';
+      TJSONNodeKind.Array:
+        begin
+          Result.Title := Item.Name + ': Array';
+          Result.Collapsed := True;
+        end;
+      TJSONNodeKind.String:
+        begin
+          Result.Title := Item.Name + ': String';
+          Result.FindValue('value').StringValue := Item.Data.Value;
+        end;
+      TJSONNodeKind.Number:
+        begin
+          Result.Title := Item.Name + ': Number';
+          Result.FindValue('value').FloatValue := TJSONNumber(Item.Data).AsDouble;
+        end;
+      TJSONNodeKind.Boolean:
+        begin
+          Result.Title := Item.Name + ': Boolean';
+          Result.FindValue('value').BooleanValue := TJSONBool(Item.Data).AsBoolean;
+        end;
+      TJSONNodeKind.Null: Result.Title := Item.Name + ': Null';
+    end;
+  except
+    Result.Free;
+    raise;
   end;
-  AParent.Height := AParent.HeaderHeight + Max(AParent.InputCount, AParent.OutputCount) * 40;
+end;
+
+function TJsonGraphBuilder.Build(const Value: string): TNodeGraph;
+begin
+  CheckCancelled;
+  FProgress(0.05, 'JSON parsing');
+  var Data := TJSONValue.ParseJSONValue(Value);
+  if Data = nil then
+    raise EConvertError.Create('Invalid JSON');
+  try
+    CheckCancelled;
+    var Total := CountNodes(Data);
+    var Graph := TNodeGraph.Create;
+    try
+      var Pending := TStack<TJsonBuildItem>.Create;
+      try
+        var Item: TJsonBuildItem;
+        Item.Parent := nil;
+        Item.Data := Data;
+        Item.Name := 'root';
+        Item.Depth := 0;
+        Item.Index := 0;
+        Pending.Push(Item);
+        var Processed: Int64 := 0;
+        var Row := 0;
+        while Pending.Count > 0 do
+        begin
+          CheckCancelled;
+          Item := Pending.Pop;
+          var Node := CreateNode(Item, Row);
+          Node.ZOrder := Graph.Nodes.Count + 1;
+          Graph.AddNode(Node, True);
+          if Item.Parent <> nil then
+          begin
+            Inc(Row);
+            var ParentOut := Item.Parent.AddJsonChildOutput(Item.Name);
+            if Item.Parent.JsonKind = TJSONNodeKind.Array then
+              ParentOut.DisplayName := '[Item ' + Item.Index.ToString + ']';
+            Graph.AddLink(TNodeLink.Create(ParentOut, Node.GetInput(0)));
+          end;
+          var Child: TJsonBuildItem;
+          Child.Parent := Node;
+          Child.Depth := Item.Depth + 1;
+          if Item.Data is TJSONObject then
+          begin
+            var Obj := TJSONObject(Item.Data);
+            for var I := Obj.Count - 1 downto 0 do
+            begin
+              CheckCancelled;
+              Child.Data := Obj.Pairs[I].JsonValue;
+              Child.Name := Obj.Pairs[I].JsonString.Value;
+              Child.Index := I;
+              Pending.Push(Child);
+            end;
+          end
+          else if Item.Data is TJSONArray then
+          begin
+            var Arr := TJSONArray(Item.Data);
+            for var I := Arr.Count - 1 downto 0 do
+            begin
+              CheckCancelled;
+              Child.Data := Arr.Items[I];
+              Child.Name := 'Item ' + I.ToString;
+              Child.Index := I;
+              Pending.Push(Child);
+            end;
+          end;
+          Inc(Processed);
+          FProgress(0.1 + 0.85 * Processed / Total, 'Graph building');
+        end;
+        for var I := 0 to Graph.Nodes.Count - 1 do
+        begin
+          CheckCancelled;
+          var Node := Graph.Nodes[I];
+          Node.Height := Node.HeaderHeight + Max(Node.InputCount, Node.OutputCount) * 40;
+        end;
+        CheckCancelled;
+        Result := Graph;
+        Graph := nil;
+      finally
+        Pending.Free;
+      end;
+    finally
+      Graph.Free;
+    end;
+  finally
+    Data.Free;
+  end;
+end;
+
+{ TJsonImportThread }
+
+constructor TJsonImportThread.Create(AOwner: TJsonNodeEditor; const Value, FileName: string);
+begin
+  inherited Create(True);
+  FreeOnTerminate := False;
+  FOwner := AOwner;
+  FValue := Value;
+  FFileName := FileName;
+end;
+
+destructor TJsonImportThread.Destroy;
+begin
+  Terminate;
+  ShutdownThread;
+  FResult.Free;
+  inherited Destroy;
+end;
+
+function TJsonImportThread.Cancelled: Boolean;
+begin
+  Result := Terminated;
+end;
+
+function TJsonImportThread.ReadInput: string;
+begin
+  if FFileName = '' then
+    Exit(FValue);
+  FOwner.SetProgress(0, 'Reading file');
+  var Reader := TStreamReader.Create(FFileName, TEncoding.UTF8, True);
+  try
+    var Text := TStringBuilder.Create;
+    try
+      var Buffer: TArray<Char>;
+      SetLength(Buffer, 32768);
+      while not Reader.EndOfStream do
+      begin
+        if Terminated then
+          raise EJsonImportCancelled.Create('JSON import cancelled');
+        var Count := Reader.Read(Buffer, 0, Length(Buffer));
+        Text.Append(Buffer, 0, Count);
+      end;
+      Result := Text.ToString;
+    finally
+      Text.Free;
+    end;
+  finally
+    Reader.Free;
+  end;
+end;
+
+procedure TJsonImportThread.Execute;
+begin
+  try
+    if not Terminated then
+    begin
+      var Value := ReadInput;
+      var Builder := TJsonGraphBuilder.Create(Self, FOwner.SetProgress);
+      try
+        FResult := Builder.Build(Value);
+        FOwner.SetProgress(0.98, 'Ready to publish');
+      finally
+        Builder.Free;
+      end;
+    end;
+  except
+    on E: EJsonImportCancelled do ;
+    on E: Exception do
+      FErrorMessage := E.Message;
+  end;
+  FValue := '';
+  Queue(Deliver);
+end;
+
+procedure TJsonImportThread.Deliver;
+begin
+  FOwner.FinishImport(Self);
+end;
+
+{ TJsonNodeEditor: import lifecycle (main thread only) }
+
+destructor TJsonNodeEditor.Destroy;
+begin
+  FOnImportFinished := nil;
+  CancelImportAndWait;
+  FProgressLock.Free;
+  inherited Destroy;
+end;
+
+procedure TJsonNodeEditor.SetProgress(Value: Single; const Msg: string);
+begin
+  FProgressLock.Acquire;
+  try
+    inherited SetProgress(Value, Msg);
+  finally
+    FProgressLock.Release;
+  end;
+end;
+
+function TJsonNodeEditor.GetProgress: Single;
+begin
+  FProgressLock.Acquire;
+  try
+    Result := inherited GetProgress;
+  finally
+    FProgressLock.Release;
+  end;
+end;
+
+function TJsonNodeEditor.GetProgressMsg: string;
+begin
+  FProgressLock.Acquire;
+  try
+    Result := inherited GetProgressMsg;
+  finally
+    FProgressLock.Release;
+  end;
+end;
+
+procedure TJsonNodeEditor.CancelImport;
+begin
+  if FImportThread <> nil then
+    FImportThread.Terminate;
+end;
+
+procedure TJsonNodeEditor.CancelImportAndWait;
+begin
+  var Worker := FImportThread;
+  FImportThread := nil;
+  FLoading := False;
+  if Worker <> nil then
+  begin
+    Worker.Terminate;
+    TThread.RemoveQueuedEvents(Worker);
+    Worker.Free;
+  end;
+end;
+
+procedure TJsonNodeEditor.StartImport(const Value, FileName: string);
+begin
+  if TThread.CurrentThread.ThreadID <> MainThreadID then
+    raise EInvalidOperation.Create('JSON import must be started on the main thread');
+  CancelImportAndWait;
+  SetProgress(0, 'Starting');
+  var Worker := TJsonImportThread.Create(Self, Value, FileName);
+  FImportThread := Worker;
+  FLoading := True;
+  try
+    Worker.Start;
+  except
+    CancelImportAndWait;
+    raise;
+  end;
+end;
+
+procedure TJsonNodeEditor.LoadFromStringAsync(const Value: string);
+begin
+  StartImport(Value, '');
+end;
+
+procedure TJsonNodeEditor.LoadFromFileAsync(const FileName: string);
+begin
+  if FileName.IsEmpty then
+    raise EArgumentException.Create('JSON file name is empty');
+  StartImport('', FileName);
+end;
+
+procedure TJsonNodeEditor.FinishImport(AThread: TThread);
+begin
+  // A cancelled/superseded operation must never publish or notify the form.
+  if FImportThread <> AThread then
+    Exit;
+  var Worker := TJsonImportThread(AThread);
+  var Success := False;
+  var ErrorMessage := Worker.FErrorMessage;
+  try
+    if not Worker.Cancelled and (ErrorMessage = '') and (Worker.FResult <> nil) then
+    begin
+      try
+        FNodeEditor.LoadPreparedGraph(Worker.FResult);
+        SetProgress(1, 'Done');
+        Success := True;
+      except
+        on E: Exception do
+          ErrorMessage := E.Message;
+      end;
+    end;
+  finally
+    // After the exchange this owns the old document; dispose it on the UI thread.
+    FreeAndNil(Worker.FResult);
+    FLoading := False;
+  end;
+  if Assigned(FOnImportFinished) then
+    FOnImportFinished(Self, Success, ErrorMessage);
 end;
 
 procedure TJsonNodeEditor.LoadFromString(const Value: string);
 begin
-  if FLoading then
+  if TThread.CurrentThread.ThreadID <> MainThreadID then
+    raise EInvalidOperation.Create('Use asynchronous JSON import from the main thread');
+  CancelImportAndWait;
+  if Value.Trim.IsEmpty then
     Exit;
   FLoading := True;
   try
-    FNodeProgressCnt := 0;
-    FNodeProgressIdx := 0;
-    SetProgress(0, 'Starting');
-    if Value.Trim.IsEmpty then
-    begin
-      SetProgress(1, 'Done');
-      Exit;
-    end;
-    SetProgress(0.05, 'Clear');
-    TThread.Synchronize(nil, Clear);
-
-    SetProgress(0.1, 'JSON parsing');
-    var Data := TJSONValue.ParseJSONValue(Value);
+    var Builder := TJsonGraphBuilder.Create(nil, SetProgress);
     try
-      var RootNode := CreateNodeFromJSONData('root', Data, PointF(40, 60), 0, 0, True);
-      TThread.Synchronize(nil,
-        procedure
-        begin
-          FNodeEditor.BeginUpdate;
-          FNodeEditor.Graph.BeginUpdate;
-          FNodeEditor.Controller.BeginUpdate;
-        end);
+      var Graph := Builder.Build(Value);
       try
-        var Row := 0;
-        SetProgress(0.15, 'Graph building');
-        BuildGraphFromJSONData(RootNode, Data, 1, Row);
+        FNodeEditor.LoadPreparedGraph(Graph);
+        SetProgress(1, 'Done');
       finally
-        TThread.Synchronize(nil,
-          procedure
-          begin
-            FNodeEditor.Graph.EndUpdate;
-            FNodeEditor.Controller.EndUpdate;
-            FNodeEditor.EndUpdate;
-          end);
+        Graph.Free;
       end;
-      SetProgress(1, 'Done');
-      TThread.Synchronize(nil, FNodeEditor.ResetView);
     finally
-      Data.Free;
+      Builder.Free;
     end;
   finally
     FLoading := False;

@@ -42,6 +42,7 @@ type
   public
     State: TNodeValueState;
     Value: TValue;
+    Computed: Boolean;
     constructor Create;
   end;
 
@@ -66,6 +67,8 @@ type
     destructor Destroy; override;
 
     procedure Clear;
+    procedure InvalidateComputedValues;
+    procedure MarkComputedOutputs(ANode: TCustomNode);
 
     property Graph: TNodeGraph read FGraph;
     property LastExecutedNode: TCustomNode read FLastExecutedNode write FLastExecutedNode;
@@ -136,7 +139,7 @@ implementation
 
 procedure CheckThreadStopped;
 begin
-  if (TThread.CurrentThread <> nil) and TThread.CurrentThread.CheckTerminated then
+  if (TThread.CurrentThread <> nil) and not TThread.CurrentThread.ExternalThread and TThread.CheckTerminated then
     raise ENodeExecutionStopped.Create('Execution stopped');
 end;
 
@@ -190,6 +193,26 @@ begin
   FLastExecOutputPin := nil;
 end;
 
+procedure TNodeExecutionContext.InvalidateComputedValues;
+begin
+  for var Entry in FPinValues.Values do
+    if Entry.Computed and (Entry.State = TNodeValueState.Ready) then
+    begin
+      Entry.State := TNodeValueState.Missing;
+      Entry.Value := TValue.Empty;
+    end;
+end;
+
+procedure TNodeExecutionContext.MarkComputedOutputs(ANode: TCustomNode);
+begin
+  for var I := 0 to ANode.OutputCount - 1 do
+  begin
+    var Entry := GetPinEntry(ANode.GetOutput(I), False);
+    if (Entry <> nil) and (Entry.State = TNodeValueState.Ready) then
+      Entry.Computed := True;
+  end;
+end;
+
 function TNodeExecutionContext.GetPinEntry(APin: TNodePin; ACreate: Boolean): TPinRuntimeValue;
 begin
   Result := nil;
@@ -234,6 +257,7 @@ begin
   var E := GetPinEntry(APin, True);
   E.Value := AValue;
   E.State := TNodeValueState.Ready;
+  E.Computed := False;
 end;
 
 function TNodeExecutionContext.GetPinState(APin: TNodePin): TNodeValueState;
@@ -265,6 +289,7 @@ begin
   if AName = '' then
     Exit;
   FVariables.AddOrSetValue(AName, AValue);
+  InvalidateComputedValues;
 end;
 
 function TNodeExecutionContext.GetVariableValue(const AName: string): TValue;
@@ -372,6 +397,7 @@ begin
     Exit;
   if APin.Direction <> TPinDirection.Output then
     raise ENodeExecutionError.Create('SetOutputValue expects output pin');
+  InvalidateComputedValues;
   SetPinValue(APin, AValue);
 end;
 
@@ -501,6 +527,12 @@ begin
       if TryStrToFloat(APin.DefaultValue, DefValue, FormatSettings) then
         Exit(MakeFloatValue(DefValue));
     end
+    else if APin.PinType.TypeId = TNodeValueKind.Integer then
+    begin
+      var DefValue: Int64;
+      if TryStrToInt64(APin.DefaultValue, DefValue) then
+        Exit(MakeIntValue(DefValue));
+    end
     else if APin.PinType.TypeId = TNodeValueKind.string then
       Exit(MakeStringValue(APin.DefaultValue))
     else if APin.PinType.TypeId = TNodeValueKind.Boolean then
@@ -559,6 +591,7 @@ begin
   try
     Result := EvaluateNodeOutput(OwnerNode, APin, AContext);
     AContext.SetPinValue(APin, Result);
+    AContext.MarkComputedOutputs(OwnerNode);
   except
     AContext.SetPinState(APin, TNodeValueState.Missing);
     raise;
@@ -796,8 +829,10 @@ begin
     AContext.Debugger.AddTraceEntry('enter-node', ANode, nil, AContext);
   end;
 
+  var NextExecPin: TNodePin := nil;
   try
     AContext.IncStep;
+    AContext.InvalidateComputedValues;
     AContext.LastExecutedNode := ANode;
     AContext.LastExecOutputPin := nil;
 
@@ -813,16 +848,12 @@ begin
     if AContext.Debugger <> nil then
       AContext.Debugger.AddTraceEntry('executed', ANode, nil, AContext);
 
-    var NextExecPin := nil;
     if (AContext.LastExecOutputPin <> nil) and
       (AContext.LastExecOutputPin.OwnerNode <> nil) and
       (AContext.LastExecOutputPin.OwnerNode = ANode) then
       NextExecPin := AContext.LastExecOutputPin;
 
-    if NextExecPin <> nil then
-      Result := ExecuteExecPin(NextExecPin, AContext)
-    else
-      Result := True;
+    Result := True;
   finally
     if AContext.Debugger <> nil then
     begin
@@ -830,6 +861,8 @@ begin
       AContext.Debugger.PopNode(ANode);
     end;
   end;
+  if NextExecPin <> nil then
+    Result := ExecuteExecPin(NextExecPin, AContext);
 end;
 
 end.

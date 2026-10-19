@@ -16,7 +16,9 @@ type
     FUpdates: Integer;
     FSelection: TNodeSelectionModel;
     FOnChanged: TNotifyEvent;
+    FOnBeforeChange: TNotifyEvent;
     FOnSelectionChanged: TNotifyEvent;
+    procedure Changing;
     function NodesToJSONText(ANodes: TList<TCustomNode>): string;
     procedure PasteNodesFromJSONText(const AJSON: string; const Position: TPointF);
     procedure SetOnChanged(const Value: TNotifyEvent);
@@ -72,6 +74,7 @@ type
 
     function SaveToJSONText(AZoom: Double; AOffsetX, AOffsetY: Double): string;
     procedure LoadFromJSONText(const JSON: string; var AZoom, AOffsetX, AOffsetY: Double);
+    procedure LoadPreparedGraph(AGraph: TNodeGraph);
     procedure SaveToFile(const AFileName: string; AZoom: Double; AOffsetX, AOffsetY: Double);
     procedure LoadFromFile(const AFileName: string; var AZoom, AOffsetX, AOffsetY: Double);
 
@@ -88,6 +91,7 @@ type
 
     property Graph: TNodeGraph read FGraph;
     property Selection: TNodeSelectionModel read FSelection;
+    property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
     property OnChanged: TNotifyEvent read FOnChanged write SetOnChanged;
     property OnSelectionChanged: TNotifyEvent read FOnSelectionChanged write SetOnSelectionChanged;
   end;
@@ -99,6 +103,12 @@ uses
   FMX.NodeEditor.Graph.Command;
 
 { TNodeEditorController }
+
+procedure TNodeEditorController.Changing;
+begin
+  if Assigned(FOnBeforeChange) then
+    FOnBeforeChange(Self);
+end;
 
 constructor TNodeEditorController.Create(AGraph: TNodeGraph);
 begin
@@ -125,6 +135,7 @@ end;
 
 procedure TNodeEditorController.AddNode(ANode: TCustomNode; Silent: Boolean);
 begin
+  Changing;
   if ANode = nil then
     Exit;
   ExecuteCommand(TAddNodeCommand.Create(FGraph, ANode), Silent);
@@ -132,6 +143,7 @@ end;
 
 procedure TNodeEditorController.AlignSelectedNodes(Mode: TAlignMode);
 begin
+  Changing;
   if FSelection.NodeCount < 2 then
     Exit;
 
@@ -145,6 +157,7 @@ end;
 
 procedure TNodeEditorController.BringNodeToFront(ANode: TCustomNode);
 begin
+  Changing;
   if ANode <> nil then
   begin
     var List := TList<TCustomNode>.Create;
@@ -161,6 +174,7 @@ end;
 
 procedure TNodeEditorController.SendNodeToBack(ANode: TCustomNode);
 begin
+  Changing;
   if ANode <> nil then
   begin
     var List := TList<TCustomNode>.Create;
@@ -177,6 +191,7 @@ end;
 
 procedure TNodeEditorController.DistributeSelectedNodes(Mode: TDistributeMode);
 begin
+  Changing;
   if FSelection.NodeCount < 3 then
     Exit;
 
@@ -193,6 +208,7 @@ end;
 
 procedure TNodeEditorController.MakeSelectedNodesSameSize(Mode: TMatchSizeMode);
 begin
+  Changing;
   if FSelection.NodeCount < 2 then
     Exit;
 
@@ -211,6 +227,7 @@ end;
 
 procedure TNodeEditorController.RemoveNode(ANode: TCustomNode);
 begin
+  Changing;
   if ANode = nil then
     Exit;
 
@@ -220,6 +237,7 @@ end;
 
 procedure TNodeEditorController.RemoveLink(ALink: TNodeLink);
 begin
+  Changing;
   if ALink = nil then
     Exit;
 
@@ -229,6 +247,7 @@ end;
 
 procedure TNodeEditorController.Clear;
 begin
+  Changing;
   FSelection.Clear;
   FGraph.Clear;
   ClearUndoRedo;
@@ -257,11 +276,7 @@ end;
 
 procedure TNodeEditorController.LoadFromJSONText(const JSON: string; var AZoom, AOffsetX, AOffsetY: Double);
 begin
-  AZoom := 1.0;
-  AOffsetX := 0;
-  AOffsetY := 0;
-  Clear;
-
+  Changing;
   if JSON.Trim.IsEmpty then
     Exit;
 
@@ -272,7 +287,7 @@ begin
         raise ENodeEditorControllerException.Create(Translate('Unknown version'));
 
       var Version: Integer := 0;
-      if not Data.TryGetValue<Integer>('version', Version) then
+      if not Data.TryGetValue<Integer>('version', Version) or not (Version in [1, 2]) then
         raise ENodeEditorControllerException.Create(Translate('Unknown version'));
 
       var GraphObj := Data.GetValue<TJSONObject>('graph', nil);
@@ -281,11 +296,18 @@ begin
 
       var UseAlphaColor := Data.GetValue<Boolean>('alpha', False);
 
+      var Zoom := Data.GetValue<Double>('zoom', 1.0);
+      var OffsetX := Data.GetValue<Double>('offsetX', 0.0);
+      var OffsetY := Data.GetValue<Double>('offsetY', 0.0);
+      if IsNan(Zoom) or IsInfinite(Zoom) or (Zoom <= 0) or
+        IsNan(OffsetX) or IsInfinite(OffsetX) or IsNan(OffsetY) or IsInfinite(OffsetY) then
+        raise ENodeEditorControllerException.Create('Invalid graph view');
       FGraph.LoadGraphFromJSON(GraphObj, UseAlphaColor);
-
-      AZoom := Data.GetValue<Double>('zoom', 1.0);
-      AOffsetX := Data.GetValue<Double>('offsetX', 0.0);
-      AOffsetY := Data.GetValue<Double>('offsetY', 0.0);
+      FSelection.Clear;
+      FGraph.ClearUndoRedo;
+      AZoom := Zoom;
+      AOffsetX := OffsetX;
+      AOffsetY := OffsetY;
     finally
       Data.Free;
     end;
@@ -294,6 +316,15 @@ begin
       raise ENodeEditorControllerException.Create(Translate('Couldn''t load graph') + ':'#13#10 + E.Message);
   end;
 
+  DoChanged;
+end;
+
+procedure TNodeEditorController.LoadPreparedGraph(AGraph: TNodeGraph);
+begin
+  Changing;
+  FSelection.Clear;
+  FGraph.ExchangeContents(AGraph);
+  FGraph.ClearUndoRedo;
   DoChanged;
 end;
 
@@ -343,6 +374,7 @@ end;
 
 function TNodeEditorController.AddInputPinToNode(ANode: TCustomNode; const AName: string; ADataType: TNodeValueKind; AAny: Boolean; AKind: TPinKind): TNodePin;
 begin
+  Changing;
   Result := nil;
 
   if ANode = nil then
@@ -355,6 +387,7 @@ end;
 
 procedure TNodeEditorController.AddLink(FromPin, ToPin: TNodePin);
 begin
+  Changing;
   if (FromPin = nil) or (ToPin = nil) then
     Exit;
 
@@ -365,6 +398,7 @@ end;
 
 function TNodeEditorController.AddOutputPinToNode(ANode: TCustomNode; const AName: string; ADataType: TNodeValueKind; AAny: Boolean; AKind: TPinKind): TNodePin;
 begin
+  Changing;
   Result := nil;
 
   if ANode = nil then
@@ -377,6 +411,7 @@ end;
 
 function TNodeEditorController.RemovePinFromNode(APin: TNodePin): boolean;
 begin
+  Changing;
   Result := False;
 
   if APin = nil then
@@ -389,6 +424,7 @@ end;
 
 procedure TNodeEditorController.MoveNodes(ANodes: TList<TCustomNode>; const AOldPositions, ANewPositions: TArray<TPointF>);
 begin
+  Changing;
   if ANodes = nil then
     Exit;
 
@@ -397,6 +433,7 @@ end;
 
 procedure TNodeEditorController.ResizeNode(ANode: TCustomNode; AOldWidth, AOldHeight, ANewWidth, ANewHeight: Integer);
 begin
+  Changing;
   if ANode = nil then
     Exit;
 
@@ -407,7 +444,7 @@ function TNodeEditorController.CreateCompatibleNodeForPin(APin: TNodePin; const 
 begin
   Result := nil;
 
-  if APin = nil then
+  if not FGraph.IsPinAvailable(APin) then
     Exit;
 
   var NeedDir :=
@@ -416,11 +453,19 @@ begin
     else TPinDirection.Output;
 
   if APin.OwnerNode.VisualKind = TNodeVisualKind.Reroute then
-    Exit(FGraph.Registry.CreateNode(APin.OwnerNode.NodeType, Position));
+  begin
+    var Definition := FGraph.Registry.FindItem(APin.OwnerNode.NodeType);
+    if (Definition = nil) or Definition.Hidden then
+      Exit;
+    Result := FGraph.Registry.CreateNode(Definition.NodeType, Position);
+    if FGraph.FindCompatiblePin(APin, Result) = nil then
+      FreeAndNil(Result);
+    Exit;
+  end;
 
   for var It in FGraph.Registry do
   begin
-    if APin.OwnerNode.VisualKind = TNodeVisualKind.Comment then
+    if It.Hidden then
       Continue;
 
     var TestNode := FGraph.Registry.CreateNode(It.NodeType, Position);
@@ -430,7 +475,7 @@ begin
         for var j := 0 to TestNode.InputCount - 1 do
         begin
           var TestPin := TestNode.GetInput(j);
-          if FGraph.CanConnect(APin, TestPin) and (not TestPin.PinType.IsAny) then
+          if FGraph.CanConnectAvailable(APin, TestPin) and (TestPin.PinType <> nil) and (not TestPin.PinType.IsAny) then
             if Result = nil then
             begin
               Result := FGraph.Registry.CreateNode(It.NodeType, Position);
@@ -448,7 +493,7 @@ begin
         for var j := 0 to TestNode.OutputCount - 1 do
         begin
           var TestPin := TestNode.GetOutput(j);
-          if FGraph.CanConnect(TestPin, APin) and (not TestPin.PinType.IsAny) then
+          if FGraph.CanConnectAvailable(TestPin, APin) and (TestPin.PinType <> nil) and (not TestPin.PinType.IsAny) then
             if Result = nil then
             begin
               Result := FGraph.Registry.CreateNode(It.NodeType, Position);
@@ -474,31 +519,7 @@ end;
 
 function TNodeEditorController.FindCompatiblePinInNode(FromPin: TNodePin; TargetNode: TCustomNode; TargetPinName: string): TNodePin;
 begin
-  if FromPin.Direction = TPinDirection.Output then
-  begin
-    for var i := 0 to TargetNode.InputCount - 1 do
-    begin
-      var TargetPin := TargetNode.GetInput(i);
-      if FromPin.CanAcceptMoreConnections and
-        TargetPin.CanAcceptMoreConnections and
-        CanConnect(FromPin, TargetPin) and
-        (TargetPinName.IsEmpty or (TargetPin.Name = TargetPinName))
-        then
-        Exit(TargetPin);
-    end;
-  end
-  else
-  begin
-    for var i := 0 to TargetNode.OutputCount - 1 do
-    begin
-      var TargetPin := TargetNode.GetOutput(i);
-      if CanConnect(TargetPin, FromPin) and
-        (TargetPinName.IsEmpty or (TargetPin.Name = TargetPinName))
-        then
-        Exit(TargetPin);
-    end;
-  end;
-  Result := nil;
+  Result := FGraph.FindCompatiblePin(FromPin, TargetNode, TargetPinName);
 end;
 
 function TNodeEditorController.FindPinById(const Id: string): TNodePin;
@@ -515,40 +536,37 @@ end;
 function TNodeEditorController.CreateNodeForLinkPin(const NodeType, FromPinId: string; const Position: TPointF; const TargetPinName: string): TCustomNode;
 begin
   Result := nil;
-  if NodeType.IsEmpty then
+  Changing;
+  var Definition := FGraph.Registry.FindItem(NodeType);
+  if (Definition = nil) or Definition.Hidden then
     Exit;
-
-  if FromPinId.IsEmpty then
-    Exit;
-
-  var TargetNode := CreateNode(NodeType, Position);
-  // The node was not found
-  if TargetNode = nil then
-    Exit;
-
   var FromPin := FindPinById(FromPinId);
-  AddNode(TargetNode);
-  var TargetPin := FindCompatiblePinInNode(FromPin, TargetNode, TargetPinName);
-  if Assigned(TargetPin) then
-    if FromPin.Direction = TPinDirection.Output then
-    begin
-      AddLink(FromPin, TargetPin);
-      // Fix node position reletive pin
-      TargetNode.Y := TargetNode.Y - TargetPin.LocalY;
-    end
-    else
-    begin
-      AddLink(TargetPin, FromPin);
-      // Fix node position reletive pin
-      TargetNode.Y := TargetNode.Y - TargetPin.LocalY;
+  if not FGraph.IsPinAvailable(FromPin) then
+    Exit;
+  var TargetNode := CreateNode(NodeType, Position);
+  try
+    var TargetPin := FindCompatiblePinInNode(FromPin, TargetNode, TargetPinName);
+    if TargetPin = nil then
+      Exit;
+    TargetNode.Y := TargetNode.Y - TargetPin.LocalY;
+    if FromPin.Direction = TPinDirection.Input then
       TargetNode.X := TargetNode.X - TargetNode.Width;
-    end;
-  Selection.SelectNode(TargetNode, False);
-  Result := TargetNode;
+    AddNode(TargetNode);
+    Result := TargetNode;
+    TargetNode := nil; // Ownership belongs to the graph from this point.
+    if FromPin.Direction = TPinDirection.Output then
+      AddLink(FromPin, TargetPin)
+    else
+      AddLink(TargetPin, FromPin);
+    Selection.SelectNode(Result, False);
+  finally
+    TargetNode.Free;
+  end;
 end;
 
 function TNodeEditorController.InsertRerouteOnLink(ALink: TNodeLink; const Position: TPointF): TCustomNode;
 begin
+  Changing;
   Result := nil;
 
   if ALink = nil then
@@ -560,6 +578,7 @@ begin
     FGraph.ExecuteEnd;
   except
     FGraph.ExecuteCancel;
+    FSelection.Clear;
     raise;
   end;
 
@@ -570,6 +589,7 @@ end;
 
 function TNodeEditorController.AddCommentNode(const Position: TPointF): TCustomNode;
 begin
+  Changing;
   Result := FGraph.Registry.CreateNode('comment', Position);
   if Result = nil then
     Exit;
@@ -592,6 +612,7 @@ end;
 
 procedure TNodeEditorController.ExecuteCommand(ACmd: TGraphCommand; Silent: Boolean);
 begin
+  Changing;
   if ACmd = nil then
     Exit;
 
@@ -602,6 +623,7 @@ end;
 
 procedure TNodeEditorController.FrameSelected;
 begin
+  Changing;
   if (FSelection = nil) or (FSelection.NodeCount = 0) then
     Exit;
 
@@ -610,6 +632,7 @@ end;
 
 procedure TNodeEditorController.Undo;
 begin
+  Changing;
   FGraph.Undo;
 
   DoChanged;
@@ -617,6 +640,7 @@ end;
 
 procedure TNodeEditorController.ReconnectLink(ALink: TNodeLink; AOldPin, ANewPin: TNodePin);
 begin
+  Changing;
   if (ALink = nil) or (AOldPin = nil) or (ANewPin = nil) or (AOldPin = ANewPin) then
     Exit;
 
@@ -625,6 +649,7 @@ end;
 
 procedure TNodeEditorController.AutoLayoutSelected;
 begin
+  Changing;
   if (FSelection = nil) or (FSelection.NodeCount < 2) then
     Exit;
 
@@ -633,6 +658,7 @@ end;
 
 procedure TNodeEditorController.Redo;
 begin
+  Changing;
   FGraph.Redo;
   DoChanged;
 end;
@@ -645,6 +671,7 @@ end;
 
 procedure TNodeEditorController.DeleteSelection;
 begin
+  Changing;
   if (FSelection.NodeCount = 0) and (FSelection.LinkCount = 0) then
     Exit;
 
@@ -669,6 +696,7 @@ begin
       FGraph.ExecuteEnd;
     except
       FGraph.ExecuteCancel;
+      FSelection.Clear;
       raise;
     end;
     DoChanged;
@@ -702,6 +730,7 @@ end;
 
 procedure TNodeEditorController.PasteFromClipboard(const Position: TPointF);
 begin
+  Changing;
   var Clipboard: IFMXExtendedClipboardService;
   if TPlatformServices.Current.SupportsPlatformService(IFMXExtendedClipboardService, Clipboard) then
   begin
@@ -715,6 +744,7 @@ begin
       FGraph.ExecuteEnd;
     except
       FGraph.ExecuteCancel;
+      FSelection.Clear;
       raise;
     end;
 
@@ -724,6 +754,7 @@ end;
 
 procedure TNodeEditorController.DuplicateSelection(const Position: TPointF);
 begin
+  Changing;
   if FSelection.NodeCount = 0 then
     Exit;
 
@@ -737,6 +768,7 @@ begin
     FGraph.ExecuteEnd;
   except
     FGraph.ExecuteCancel;
+    FSelection.Clear;
     raise;
   end;
 
@@ -825,6 +857,7 @@ end;
 
 procedure TNodeEditorController.ConnectSelectedPins;
 begin
+  Changing;
   if Selection.PinCount <> 2 then
     Exit;
   var P1 := Selection.GetPin(0);

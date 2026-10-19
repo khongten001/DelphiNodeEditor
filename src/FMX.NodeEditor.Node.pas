@@ -1192,7 +1192,7 @@ begin
   AObj.AddPair('x', x);
   AObj.AddPair('y', y);
   AObj.AddPair('width', Width);
-  AObj.AddPair('height', Height);
+  AObj.AddPair('height', FHeight);
   AObj.AddPair('headerColor', Cardinal(HeaderColor));
   AObj.AddPair('bodyColor', Cardinal(BodyColor));
   AObj.AddPair('visualKind', Ord(VisualKind));
@@ -1291,6 +1291,7 @@ begin
   IconPath := AObj.GetValue('icon', IconPath);
   X := AObj.GetValue('x', X);
   Y := AObj.GetValue('y', Y);
+  Collapsed := False;
   Width := AObj.GetValue('width', Width);
   Height := AObj.GetValue('height', Height);
   if UseAlphaColor then

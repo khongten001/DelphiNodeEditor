@@ -102,6 +102,8 @@ begin
 
     Result := FGraph.ExecuteDataFlow(Context);
   except
+    on E: ENodeExecutionStopped do
+      raise;
     on E: ENodeCycleDetected do
     begin
       SetError(TGraphExecutionError.DataCycleDetected, E.Message);
@@ -143,12 +145,15 @@ begin
   end;
 
   try
+    Context.Clear;
     Context.Debugger := FDebugger;
     if FDebugger <> nil then
       FDebugger.ResetSession;
 
     Result := FGraph.ExecuteFromNode(ANode, Context);
   except
+    on E: ENodeExecutionStopped do
+      raise;
     on E: ENodeDebuggerPause do
     begin
       SetError(TGraphExecutionError.NodeEvaluationFailed, E.Message);
@@ -190,12 +195,15 @@ begin
   end;
 
   try
+    Context.Clear;
     Context.Debugger := FDebugger;
     if FDebugger <> nil then
       FDebugger.ResetSession;
 
     Result := FGraph.ExecuteExecPin(APin, Context);
   except
+    on E: ENodeExecutionStopped do
+      raise;
     on E: ENodeDebuggerPause do
     begin
       SetError(TGraphExecutionError.NodeEvaluationFailed, E.Message);
@@ -236,6 +244,8 @@ begin
     AValue := FGraph.EvaluatePinValue(APin, Context);
     Result := True;
   except
+    on E: ENodeExecutionStopped do
+      raise;
     on E: ENodeExecutionError do
     begin
       SetError(TGraphExecutionError.PinEvaluationFailed, E.Message);
@@ -272,6 +282,8 @@ begin
       FGraph.EvaluatePinValue(ANode.GetOutput(i), Context);
     Result := True;
   except
+    on E: ENodeExecutionStopped do
+      raise;
     on E: ENodeExecutionError do
     begin
       SetError(TGraphExecutionError.NodeEvaluationFailed, E.Message);

@@ -133,7 +133,7 @@ begin
       for var FilterAttr in FFilter.FilterAttr.Values do
       begin
         var Pin := FindPinByName(FilterAttr.Name);
-        if not Assigned(Pin) then
+        if (not Assigned(Pin)) and (FilterAttr.ValueType <> TFilterValueType.Point) then
           Continue;
         case FilterAttr.ValueType of
           TFilterValueType.Float:
@@ -141,8 +141,8 @@ begin
           TFilterValueType.Point:
             begin
               var Pt: TPointF := FilterAttr.Default.AsType<TPointF>;
-              Pt.X := NodeValueToFloatDef(AContext.GetInputValueOrVar(Pin, FilterAttr.Name + '.X'), Pt.X);
-              Pt.Y := NodeValueToFloatDef(AContext.GetInputValueOrVar(Pin, FilterAttr.Name + '.Y'), Pt.Y);
+              Pt.X := NodeValueToFloatDef(AContext.GetInputValueOrVar(FindPinByName(FilterAttr.Name + '.X'), FilterAttr.Name + '.X'), Pt.X);
+              Pt.Y := NodeValueToFloatDef(AContext.GetInputValueOrVar(FindPinByName(FilterAttr.Name + '.Y'), FilterAttr.Name + '.Y'), Pt.Y);
               FFilter.ValuesAsPoint[FilterAttr.Name] := Pt;
             end;
           TFilterValueType.Color:
