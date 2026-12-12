@@ -569,21 +569,18 @@ begin
   for I := 0 to FCount - 1 do
     OldItems[I] := FItems[I];
 
-  K := 0;
   for I := 0 to FCount - 1 do
   begin
-    if I = ANewIndex then
-    begin
-      FItems[K] := OldItems[ACurIndex];
-      OldToNew[ACurIndex] := K;
-      Inc(K);
-    end;
-    if I <> ACurIndex then
-    begin
-      FItems[K] := OldItems[I];
-      OldToNew[I] := K;
-      Inc(K);
-    end;
+    if I = ACurIndex then
+      K := ANewIndex
+    else if (ACurIndex < ANewIndex) and (I > ACurIndex) and (I <= ANewIndex) then
+      K := I - 1
+    else if (ACurIndex > ANewIndex) and (I >= ANewIndex) and (I < ACurIndex) then
+      K := I + 1
+    else
+      K := I;
+    FItems[K] := OldItems[I];
+    OldToNew[I] := K;
   end;
 
   RemapEdgesByPermutation(OldToNew);

@@ -177,6 +177,9 @@ type
     FNodeId: string;
     FOldJSON: string;
     FNewJSON: string;
+    FBeforeSchema: string;
+    FAfterSchema: string;
+    procedure LoadProperties(ANode: TCustomNode; const AJSON: string);
   public
     constructor Create(AGraph: TNodeGraph; ANode: TCustomNode; const AOldNodeJSON, ANewNodeJSON: string); reintroduce;
 
@@ -1020,41 +1023,66 @@ begin
   FNewJSON := ANewNodeJSON;
 end;
 
+procedure TChangeNodePropertyCommand.LoadProperties(ANode: TCustomNode; const AJSON: string);
+begin
+  var Data := TJSONValue.ParseJSONValue(AJSON);
+  try
+    ANode.LoadFromJSON(Data, True, True);
+  finally
+    Data.Free;
+  end;
+end;
+
 procedure TChangeNodePropertyCommand.DoExecute;
 begin
   if FGraph = nil then
     Exit;
+  if FAfterSchema <> '' then
+  begin
+    LoadGraphFromJSONText(FGraph, FAfterSchema, True);
+    Exit;
+  end;
 
   var N := FGraph.FindNodeById(FNodeId);
   if N = nil then
     Exit;
 
-  var Data := TJSONValue.ParseJSONValue(FNewJSON);
+  FGraph.BeginUpdate;
   try
-    N.LoadFromJSON(Data, True, True);
+    LoadProperties(N, FNewJSON);
+    var Specs: TArray<TDynamicPinSpec>;
+    if N.DescribeConfiguredOutputPins(Specs) then
+    begin
+      // The inspector edits the node before submitting the command.
+      // Capture its previous properties together with the still-intact links.
+      LoadProperties(N, FOldJSON);
+      var BeforeSchema := FGraph.CaptureJSONText;
+      LoadProperties(N, FNewJSON);
+      if FGraph.UpdateDynamicPins(N, TPinDirection.Output, Specs) then
+      begin
+        FBeforeSchema := BeforeSchema;
+        FAfterSchema := FGraph.CaptureJSONText;
+      end;
+    end;
   finally
-    Data.Free;
+    FGraph.EndUpdate;
   end;
-
-  FGraph.DoGraphChanged;
 end;
 
 procedure TChangeNodePropertyCommand.Undo;
 begin
   if FGraph = nil then
     Exit;
+  if FBeforeSchema <> '' then
+  begin
+    LoadGraphFromJSONText(FGraph, FBeforeSchema, True);
+    Exit;
+  end;
 
   var N := FGraph.FindNodeById(FNodeId);
   if N = nil then
     Exit;
-
-  var Data := TJSONValue.ParseJSONValue(FOldJSON);
-  try
-    N.LoadFromJSON(Data, True, True);
-  finally
-    Data.Free;
-  end;
-
+  LoadProperties(N, FOldJSON);
   FGraph.DoGraphChanged;
 end;
 

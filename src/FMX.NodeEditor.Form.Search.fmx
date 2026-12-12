@@ -1,4 +1,4 @@
-object FormNodeEditorSearch: TFormNodeEditorSearch
+﻿object FormNodeEditorSearch: TFormNodeEditorSearch
   Left = 0
   Top = 0
   BorderIcons = [biSystemMenu]
@@ -32,7 +32,6 @@ object FormNodeEditorSearch: TFormNodeEditorSearch
     Viewport.Width = 326.000000000000000000
     Viewport.Height = 380.000000000000000000
     object SearchBoxFilter: TSearchBox
-      Touch.InteractiveGestures = [LongTap, DoubleTap]
       Align = Top
       TabOrder = 0
       Size.Width = 326.000000000000000000

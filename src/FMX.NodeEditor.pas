@@ -180,7 +180,6 @@ type
     FShowFrameTime: Boolean;
     FLockedAll: Boolean;
 
-    FLastZoomDistance: Single;
     FLinkVisualType: TLinkVisualType;
     FLinkGradient: Boolean;
   private // debug
@@ -248,6 +247,7 @@ type
 
     // Render Helpers
     procedure DrawNode(ANode: TCustomNode; const NodeBounds: TRectF);
+    procedure DrawDebugMarkers(ANode: TCustomNode; const NodeBounds: TRectF; CurrentLayer: Boolean);
 
     procedure NotifySelectionChanged;
     procedure ControllerSelectionChanged(Sender: TObject);
@@ -299,7 +299,6 @@ type
     procedure SetShowFrameTime(const Value: Boolean);
     procedure SetGridColor(const Value: TAlphaColor);
     procedure SetLockedAll(const Value: Boolean);
-    procedure FOnGesture(Sender: TObject; const EventInfo: TGestureEventInfo; var Handled: Boolean);
     procedure InternalMouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
     procedure InternalMouseMove(Shift: TShiftState; X, Y: Single);
     procedure InternalMouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
@@ -377,6 +376,7 @@ type
     procedure EnsureSortedNodes;
     procedure NodeGraphChanged(Sender: TObject);
     procedure BeforeGraphChange(Sender: TObject);
+    procedure GraphPinInvalidating(Sender: TObject; APin: TNodePin; ALink: TNodeLink);
 
 
     function GetNodeUnderMouse(SX, SY: Single): TCustomNode;
@@ -431,6 +431,7 @@ type
     procedure RenderNavigator(Bitmap: TBitmap);
 
     procedure FitSelection;
+    procedure FocusNode(ANode: TCustomNode);
     procedure Fit;
     procedure FitSome;
     procedure ResetView;
@@ -549,12 +550,6 @@ begin
   ClipChildren := True;
   CanFocus := True;
   TabStop := True;
-  Touch.InteractiveGestures := [
-      TInteractiveGesture.Zoom,
-      TInteractiveGesture.Pan,
-      TInteractiveGesture.LongTap,
-      TInteractiveGesture.DoubleTap];
-  OnGesture := FOnGesture;
 
   FAutoScrollTimer := TTimer.Create(Self);
   FAutoScrollTimer.OnTimer := TimerAutoScrollProc;
@@ -585,6 +580,7 @@ begin
 
   FController := TNodeEditorController.Create(FGraph);
   FController.OnBeforeChange := BeforeGraphChange;
+  FController.OnPinInvalidating := GraphPinInvalidating;
   FController.OnChanged := ControllerChanged;
   FController.OnSelectionChanged := ControllerSelectionChanged;
 
@@ -695,57 +691,6 @@ begin
   end;
 end;
 
-procedure TNodeEditor.FOnGesture(Sender: TObject; const EventInfo: TGestureEventInfo; var Handled: Boolean);
-begin
-  var Point := ScreenToLocal(EventInfo.Location);
-  Handled := True;
-  if TInteractiveGestureFlag.gfBegin in EventInfo.Flags then
-  begin
-    case EventInfo.GestureID of
-      igiPan:
-        InternalMouseDown(TMouseButton.mbMiddle, [], Point.X, Point.Y);
-      igiLongTap:
-        InternalMouseDown(TMouseButton.mbRight, [], Point.X, Point.Y);
-      igiDoubleTap:
-        InternalMouseDown(TMouseButton.mbLeft, [], Point.X, Point.Y);
-      igiZoom:
-        begin
-          FLastZoomDistance := EventInfo.Distance;
-        end;
-    end;
-  end
-  else if TInteractiveGestureFlag.gfEnd in EventInfo.Flags then
-  begin
-    case EventInfo.GestureID of
-      igiPan:
-        InternalMouseUp(TMouseButton.mbMiddle, [], Point.X, Point.Y);
-      igiLongTap:
-        InternalMouseUp(TMouseButton.mbRight, [], Point.X, Point.Y);
-      igiDoubleTap:
-        InternalMouseUp(TMouseButton.mbLeft, [], Point.X, Point.Y);
-    end;
-  end
-  else
-  begin
-    case EventInfo.GestureID of
-      igiZoom:
-        begin
-          var WheelDelta: Integer;
-          if EventInfo.Distance > FLastZoomDistance then
-            WheelDelta := 120
-          else
-            WheelDelta := -120;
-
-          MouseWheel([], WheelDelta, Handled);
-
-          FLastZoomDistance := EventInfo.Distance;
-        end;
-      igiPan, igiLongTap, igiDoubleTap:
-        InternalMouseMove([], Point.X, Point.Y);
-    end;
-  end;
-end;
-
 procedure TNodeEditor.SetDebugMode(AValue: boolean);
 begin
   if FDebugMode = AValue then
@@ -783,7 +728,8 @@ begin
   if FBreakpoints = nil then
     FBreakpoints := TList.Create;
 
-  if FBreakpoints.IndexOf(ANode) >= 0 then
+  if ((FDebugger <> nil) and FDebugger.HasBreakpoint(ANode)) or
+    (FBreakpoints.IndexOf(ANode) >= 0) then
   begin
     FBreakpoints.Remove(ANode);
     if FDebugger <> nil then
@@ -801,7 +747,7 @@ end;
 
 function TNodeEditor.HasBreakpoint(ANode: TCustomNode): boolean;
 begin
-  Result := (FBreakpoints <> nil) and (FBreakpoints.IndexOf(ANode) >= 0);
+  Result := (FDebugger <> nil) and FDebugger.HasNodeBreakpoint(ANode);
 end;
 
 procedure TNodeEditor.ClearAllBreakpoints;
@@ -901,7 +847,7 @@ begin
   if FDebugger = nil then
     Exit;
 
-  FDebugger.ClearAllBreakpoints;
+  FDebugger.RemoveInvalidBreakpoints;
 
   if FBreakpoints = nil then
     Exit;
@@ -911,7 +857,7 @@ begin
     N := TCustomNode(FBreakpoints[i]);
     if (N = nil) or not FGraph.Nodes.Contains(N) then
       FBreakpoints.Delete(i)
-    else
+    else if not FDebugger.HasBreakpoint(N) then
       FDebugger.AddBreakpoint(N);
   end;
 end;
@@ -941,7 +887,6 @@ end;
 
 procedure TNodeEditor.ExecutionThreadNodeExecuted(Sender: TObject; ANode: TExecutableNode);
 begin
-  FCurrentDebugNode := ANode;
   FDebugMode := True;
   FDebugViewMode := True;
   //
@@ -963,6 +908,9 @@ begin
   FLastTimeElapsed := TGraphExecutionThread(Sender).LastTimeElapsed;
 
   ClearRuntimeVisualState;
+
+  if TGraphExecutionThread(Sender).DynamicPinsChanged then
+    ControllerChanged(Self);
 
   if Assigned(FOnExecutionFinished) then
     FOnExecutionFinished(Self, Success, ErrorMessage);
@@ -1013,6 +961,12 @@ function TNodeEditor.ExecuteGraph(AStartNode: TExecutableNode): boolean;
 begin
   StopExecution;
 
+  if (FGraph.TopologyPolicy <> TGraphTopologyPolicy.Acyclic) and FGraph.HasCycle then
+  begin
+    FLastRuntimeError := Translate('Execution requires an acyclic graph.');
+    Exit(False);
+  end;
+
   if AStartNode = nil then
     AStartNode := FindDefaultStartExecNode;
 
@@ -1027,6 +981,7 @@ begin
 
   SyncBreakpointsToDebugger;
   FDebugger.ResetSession;
+  CancelMouseOperations(False);
 
   FExecutionThread := TGraphExecutionThread.Create(FGraph, AStartNode, FDebugger);
   FExecutionThread.OnStarted := ExecutionThreadStarted;
@@ -1034,6 +989,8 @@ begin
   FExecutionThread.OnFinished := ExecutionThreadFinished;
   FExecutionThread.OnError := ExecutionThreadError;
   FExecutionThread.OnDebuggerPaused := ExecutionThreadDebuggerPaused;
+  FRuntimeRunning := True;
+  FRuntimePaused := False;
   FExecutionThread.Start;
 
   Result := True;
@@ -1064,27 +1021,15 @@ end;
 
 procedure TNodeEditor.PauseExecution;
 begin
-  if FExecutionThread <> nil then
-  begin
+  if IsExecutionRunning then
     FExecutionThread.Pause;
-    FRuntimePaused := True;
-    FRuntimeRunning := False;
-  end
-  else if FDebugger <> nil then
-  begin
-    FDebugger.Pause;
-    FRuntimePaused := True;
-    FRuntimeRunning := False;
-  end;
-  Repaint;
-  if Assigned(FOnExecutionStateChanged) then
-    FOnExecutionStateChanged(Self);
 end;
 
 procedure TNodeEditor.ContinueExecution;
 begin
-  if FExecutionThread <> nil then
+  if IsExecutionPaused then
   begin
+    FCurrentDebugNode := nil;
     FExecutionThread.Continue;
     FRuntimePaused := False;
     FRuntimeRunning := True;
@@ -1097,8 +1042,9 @@ end;
 
 procedure TNodeEditor.StepIntoExecution;
 begin
-  if FExecutionThread <> nil then
+  if IsExecutionPaused then
   begin
+    FCurrentDebugNode := nil;
     FExecutionThread.StepInto;
     FRuntimePaused := False;
     FRuntimeRunning := True;
@@ -1111,8 +1057,9 @@ end;
 
 procedure TNodeEditor.StepOverExecution;
 begin
-  if FExecutionThread <> nil then
+  if IsExecutionPaused then
   begin
+    FCurrentDebugNode := nil;
     FExecutionThread.StepOver;
     FRuntimePaused := False;
     FRuntimeRunning := True;
@@ -1144,7 +1091,16 @@ begin
     Exit;
 
   if AOldJSON = ANewJSON then
+  begin
+    var Specs: TArray<TDynamicPinSpec>;
+    if ANode.DescribeConfiguredOutputPins(Specs) then
+    begin
+      BeforeGraphChange(Self);
+      if FGraph.UpdateDynamicPins(ANode, TPinDirection.Output, Specs) then
+        ControllerChanged(Self);
+    end;
     Exit;
+  end;
 
   FController.ExecuteCommand(TChangeNodePropertyCommand.Create(Graph, ANode, AOldJSON, ANewJSON));
 end;
@@ -1187,6 +1143,26 @@ procedure TNodeEditor.BeforeGraphChange(Sender: TObject);
 begin
   if FExecutionThread <> nil then
     StopExecution;
+end;
+
+procedure TNodeEditor.GraphPinInvalidating(Sender: TObject; APin: TNodePin; ALink: TNodeLink);
+begin
+  if APin <> nil then
+  begin
+    if (APin = FTempFromPin) or (APin = FReconnectFixedPin) then
+      CancelMouseOperations(False);
+    if APin = FHoveredPin then
+      ClearHoverStates;
+    if FDebugger <> nil then
+      FDebugger.ForgetPin(APin);
+  end;
+  if ALink <> nil then
+  begin
+    if ALink = FReconnectLink then
+      CancelMouseOperations(False);
+    if ALink = FHoveredLink then
+      FHoveredLink := nil;
+  end;
 end;
 
 procedure TNodeEditor.NodeGraphChanged(Sender: TObject);
@@ -1464,9 +1440,11 @@ begin
   if Assigned(FOnBeforeConnectPins) then
     FOnBeforeConnectPins(Self, APinFrom, APinTo, AllowConnect);
 
-  if AllowConnect and not FController.LinkExists(APinFrom, APinTo) then
+  if AllowConnect and FGraph.CanAddLink(APinFrom, APinTo) then
   begin
     FController.AddLink(APinFrom, APinTo);
+    if not FGraph.LinkExists(APinFrom, APinTo) then
+      Exit(False);
     if Assigned(FOnAfterConnectPins) then
       FOnAfterConnectPins(Self, APinFrom, APinTo);
     Exit(True);
@@ -1856,6 +1834,8 @@ end;
 
 procedure TNodeEditor.DrawNode(ANode: TCustomNode; const NodeBounds: TRectF);
 begin
+  // Draw the current-node adornment before node content and pins, including custom drawing.
+  DrawDebugMarkers(ANode, NodeBounds, True);
   // Override drawing
   var Handled := False;
   if Assigned(FOnDrawNode) then
@@ -1864,6 +1844,55 @@ begin
   // Draw node
   if not Handled then
     ANode.Paint(Canvas, NodeBounds, FZoom, FOffsetX, FOffsetY, FAbsoluteOpacity);
+  DrawDebugMarkers(ANode, NodeBounds, False);
+end;
+
+procedure TNodeEditor.DrawDebugMarkers(ANode: TCustomNode; const NodeBounds: TRectF; CurrentLayer: Boolean);
+begin
+  var Current := CurrentLayer and FDebugViewMode and (FCurrentDebugNode = ANode);
+  var Breakpoint := not CurrentLayer and HasBreakpoint(ANode);
+  if not Current and not Breakpoint then
+    Exit;
+  var State := Canvas.SaveState;
+  try
+    Canvas.Stroke.Kind := TBrushKind.Solid;
+    Canvas.Stroke.Dash := TStrokeDash.Solid;
+    if Current then
+    begin
+      var Gap := 3 * FZoom;
+      var CornerRadius := TCustomNode.RectCornerRadius * FZoom;
+      if FZoom < TCustomNode.ZoomDetailLimit then
+        CornerRadius := 0;
+      var FrameRadius := if CornerRadius > 0 then CornerRadius + Gap else 0;
+      var Bounds := NodeBounds;
+      Bounds.Inflate(Gap, Gap);
+      Canvas.Stroke.Color := $FFFFB900;
+      Canvas.Stroke.Thickness := 3 * FZoom;
+      // Expanding the radius with the bounds keeps both corner arcs concentric.
+      Canvas.DrawRect(Bounds, FrameRadius, FrameRadius, AllCorners, FAbsoluteOpacity);
+      Canvas.Fill.Kind := TBrushKind.Solid;
+      Canvas.Fill.Color := $FFFFB900;
+      // Keep the side bar clear of the frame and its rounded corner segments.
+      var Bar := RectF(NodeBounds.Left - 10 * FZoom, NodeBounds.Top + CornerRadius,
+        NodeBounds.Left - 6 * FZoom, NodeBounds.Bottom - CornerRadius);
+      if Bar.Height > 0 then
+        Canvas.FillRect(Bar, 2 * FZoom, 2 * FZoom, AllCorners, FAbsoluteOpacity);
+    end;
+    if Breakpoint then
+    begin
+      var Radius := 6 * FZoom;
+      var Center := PointF(NodeBounds.Right - 11 * FZoom, NodeBounds.Top + 11 * FZoom);
+      var Dot := RectF(Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
+      Canvas.Fill.Kind := TBrushKind.Solid;
+      Canvas.Fill.Color := $FFE74856;
+      Canvas.Stroke.Color := TAlphaColors.White;
+      Canvas.Stroke.Thickness := 1.5 * FZoom;
+      Canvas.FillEllipse(Dot, FAbsoluteOpacity);
+      Canvas.DrawEllipse(Dot, FAbsoluteOpacity);
+    end;
+  finally
+    Canvas.RestoreState(State);
+  end;
 end;
 
 function TNodeEditor.SnapWorldPoint(const P: TPointF): TPointF;
@@ -1925,7 +1954,7 @@ begin
     if N.VisualKind = TNodeVisualKind.Comment then
       Continue;
     if N.VisualKind = TNodeVisualKind.Reroute then
-      HitRadiusWorld := TCustomNode.PinRadius
+      HitRadiusWorld := TCustomNode.ReroutePinHitRadius
     else
       HitRadiusWorld := TCustomNode.PinRadius + 2;
 
@@ -1935,34 +1964,20 @@ begin
     if not R.Contains(S) then
       Continue;
 
-    var SkipInput := False;
-    if N.VisualKind = TNodeVisualKind.Reroute then
+    for j := 0 to N.InputCount - 1 do
     begin
-      if N.OutputsIsBusy and N.InputsIsBusy then
+      P := N.GetInput(j);
+      if P.Hidden then
         Continue;
-      if FReconnectFixedPin <> nil then
-        SkipInput := FReconnectFixedPin.Direction = TPinDirection.Input
-      else if FTempFromPin <> nil then
-        SkipInput := FTempFromPin.Direction = TPinDirection.Input
-      else
-        SkipInput := not N.OutputsIsBusy;
-    end;
 
-    if not SkipInput then
-      for j := 0 to N.InputCount - 1 do
+      PW := P.GetPinWorldPosition;
+      if Hypot(W.X - PW.X, W.Y - PW.Y) <= HitRadiusWorld then
       begin
-        P := N.GetInput(j);
-        if P.Hidden then
-          Continue;
-
-        PW := P.GetPinWorldPosition;
-        if Hypot(W.X - PW.X, W.Y - PW.Y) <= HitRadiusWorld then
-        begin
-          Node := N;
-          Pin := P;
-          Exit(True);
-        end;
+        Node := N;
+        Pin := P;
+        Exit(True);
       end;
+    end;
 
     for j := 0 to N.OutputCount - 1 do
     begin
@@ -2352,6 +2367,7 @@ end;
 
 procedure TNodeEditor.BeginPaint;
 begin
+  FAbsoluteOpacity := AbsoluteOpacity;
   FFrameTimeWatch := TStopWatch.StartNew;
   Canvas.Stroke.Cap := TStrokeCap.Round;
   Canvas.Stroke.Join := TStrokeJoin.Round;
@@ -2987,10 +3003,17 @@ begin
     begin
       if (TestPin <> P) then
       begin
-        if ((TestPin.CanAcceptMoreConnections or FReconnectingLink) and P.CanAcceptMoreConnections) and
-          not (Assigned(FReconnectLink) and ((FReconnectLink.FromPin = P) or (FReconnectLink.ToPin = P))) and
-          FController.CanConnect(TestPin, P)
-          then
+        var Compatible: Boolean;
+        if FReconnectingLink then
+        begin
+          var OldPin := if FReconnectMovingFromSide then FReconnectLink.FromPin else FReconnectLink.ToPin;
+          Compatible := (OldPin <> P) and P.CanAcceptMoreConnections and
+            FGraph.CanReconnectLink(FReconnectLink, OldPin, P);
+        end
+        else
+          Compatible := TestPin.CanAcceptMoreConnections and P.CanAcceptMoreConnections and
+            FGraph.CanAddLink(TestPin, P);
+        if Compatible then
           N.HoveredPinCompatible := TPinCompatible.True
         else
           N.HoveredPinCompatible := TPinCompatible.False;
@@ -3026,6 +3049,16 @@ begin
 
   if not CurUpdated then
     Cursor := crDefault;
+end;
+
+procedure TNodeEditor.FocusNode(ANode: TCustomNode);
+begin
+  if (ANode = nil) or not FGraph.Nodes.Contains(ANode) then
+    Exit;
+  var Bounds := ANode.GetScreenBounds(1, 0, 0);
+  FOffsetX := Width * 0.5 - Bounds.CenterPoint.X * FZoom;
+  FOffsetY := Height * 0.5 - Bounds.CenterPoint.Y * FZoom;
+  InternalWorldChanged;
 end;
 
 procedure TNodeEditor.FitSelection;
@@ -3233,8 +3266,6 @@ begin
     for var i := 0 to FGraph.Links.Count - 1 do
     begin
       var L := FGraph.Links[i];
-      if not L.OnScreen then
-        Continue;
       if L.IsInsideWorldRect(R) then
         FController.Selection.AddLinkToSelection(L);
     end;
@@ -3254,8 +3285,6 @@ begin
     for var i := 0 to FGraph.Links.Count - 1 do
     begin
       var L := FGraph.Links[i];
-      if not L.OnScreen then
-        Continue;
       if L.IsInsideWorldRect(R) then
         FController.Selection.AddLinkToSelection(L);
     end;
@@ -3499,7 +3528,9 @@ begin
     begin
       if FReconnectMovingFromSide then
       begin
-        if TargetPin.CanAcceptMoreConnections and FController.CanConnect(TargetPin, FReconnectFixedPin) then
+        if TargetPin.CanAcceptMoreConnections and
+          (FReconnectLink.FromPin <> TargetPin) and
+          FGraph.CanReconnectLink(FReconnectLink, FReconnectLink.FromPin, TargetPin) then
         begin
           var AllowConnect := True;
           if Assigned(FOnBeforeConnectPins) then
@@ -3517,7 +3548,9 @@ begin
       end
       else
       begin
-        if TargetPin.CanAcceptMoreConnections and FController.CanConnect(FReconnectFixedPin, TargetPin) then
+        if TargetPin.CanAcceptMoreConnections and
+          (FReconnectLink.ToPin <> TargetPin) and
+          FGraph.CanReconnectLink(FReconnectLink, FReconnectLink.ToPin, TargetPin) then
         begin
           var AllowConnect := True;
           if Assigned(FOnBeforeConnectPins) then
@@ -3549,7 +3582,7 @@ begin
   begin
     if FTempFromPin.CanAcceptMoreConnections and
       TargetPin.CanAcceptMoreConnections and
-      FController.CanConnect(FTempFromPin, TargetPin)
+      FGraph.CanAddLink(FTempFromPin, TargetPin)
       then
     begin
       if FTempFromPin.Direction = TPinDirection.Output then
@@ -3806,10 +3839,33 @@ end;
 
 procedure TNodeEditor.InternalMouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
 begin
-  if (FExecutionThread <> nil) and not FExecutionThread.Finished then
-    Exit;
   FLastMouseDownPos := PointF(X, Y);
   SetFocus;
+  if (FExecutionThread <> nil) and not FExecutionThread.Finished then
+  begin
+    if Button = TMouseButton.mbMiddle then
+    begin
+      if ssShift in Shift then
+        InternalAutoScrollBegin(X, Y)
+      else
+        InternalPanningBegin(X, Y);
+    end
+    else if Button = TMouseButton.mbLeft then
+    begin
+      var Node := GetNodeUnderMouse(X, Y);
+      if Node <> nil then
+      begin
+        if (ssCtrl in Shift) or (ssShift in Shift) then
+          ToggleNodeSelection(Node)
+        else
+          SelectNodeInternal(Node, False);
+      end
+      else
+        InternalPanningBegin(X, Y);
+    end;
+    Repaint;
+    Exit;
+  end;
   try
     if (Button = TMouseButton.mbLeft) or ((Button = TMouseButton.mbRight) and (FTempFromPin = nil)) then
     begin
@@ -3882,7 +3938,8 @@ begin
     InternalMovingBounds(X, Y);
     InternalBoxSelecting(X, Y);
   end
-  else if (ssLeft in Shift) and (FLastMousePos.Distance(FLastMouseDownPos) > 5) and InternalLinkClick(X, Y, Shift, False) then
+  else if not ((FExecutionThread <> nil) and not FExecutionThread.Finished) and
+    (ssLeft in Shift) and (FLastMousePos.Distance(FLastMouseDownPos) > 5) and InternalLinkClick(X, Y, Shift, False) then
     Exit
   else
   begin
@@ -3894,6 +3951,14 @@ end;
 
 procedure TNodeEditor.InternalMouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
 begin
+  if (FExecutionThread <> nil) and not FExecutionThread.Finished then
+  begin
+    if FPanning then
+      InternalPanningEnd(X, Y);
+    CancelMouseOperations(False);
+    Repaint;
+    Exit;
+  end;
   if Button = TMouseButton.mbLeft then
   begin
     // Insert reroute on Double click on link
@@ -4135,27 +4200,18 @@ end;
 procedure TNodeEditor.MouseDown(Button: TMouseButton; Shift: TShiftState; AX, AY: Single);
 begin
   inherited;
-  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
-  Exit;
-  {$ENDIF}
   InternalMouseDown(Button, Shift, AX, AY);
 end;
 
 procedure TNodeEditor.MouseMove(Shift: TShiftState; AX, AY: Single);
 begin
   inherited;
-  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
-  Exit;
-  {$ENDIF}
   InternalMouseMove(Shift, AX, AY);
 end;
 
 procedure TNodeEditor.MouseUp(Button: TMouseButton; Shift: TShiftState; AX, AY: Single);
 begin
   inherited;
-  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
-  Exit;
-  {$ENDIF}
   InternalMouseUp(Button, Shift, AX, AY);
 end;
 

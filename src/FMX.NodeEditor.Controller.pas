@@ -17,8 +17,11 @@ type
     FSelection: TNodeSelectionModel;
     FOnChanged: TNotifyEvent;
     FOnBeforeChange: TNotifyEvent;
+    FOnPinInvalidating: TGraphPinInvalidatingEvent;
     FOnSelectionChanged: TNotifyEvent;
+    procedure GraphPinInvalidating(Sender: TObject; APin: TNodePin; ALink: TNodeLink);
     procedure Changing;
+    procedure GraphContentsReplacing(Sender: TObject);
     function NodesToJSONText(ANodes: TList<TCustomNode>): string;
     procedure PasteNodesFromJSONText(const AJSON: string; const Position: TPointF);
     procedure SetOnChanged(const Value: TNotifyEvent);
@@ -91,6 +94,7 @@ type
 
     property Graph: TNodeGraph read FGraph;
     property Selection: TNodeSelectionModel read FSelection;
+    property OnPinInvalidating: TGraphPinInvalidatingEvent read FOnPinInvalidating write FOnPinInvalidating;
     property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
     property OnChanged: TNotifyEvent read FOnChanged write SetOnChanged;
     property OnSelectionChanged: TNotifyEvent read FOnSelectionChanged write SetOnSelectionChanged;
@@ -118,12 +122,31 @@ begin
   FGraph := AGraph;
   FSelection := TNodeSelectionModel.Create;
   FSelection.OnChanged := SelectionChanged;
+  FGraph.OnBeforeContentsReplaced := GraphContentsReplacing;
+  FGraph.OnPinInvalidating := GraphPinInvalidating;
 end;
 
 destructor TNodeEditorController.Destroy;
 begin
+  FGraph.OnBeforeContentsReplaced := nil;
+  FGraph.OnPinInvalidating := nil;
   FSelection.Free;
   inherited Destroy;
+end;
+
+procedure TNodeEditorController.GraphContentsReplacing(Sender: TObject);
+begin
+  FSelection.Clear;
+end;
+
+procedure TNodeEditorController.GraphPinInvalidating(Sender: TObject; APin: TNodePin; ALink: TNodeLink);
+begin
+  if Assigned(FOnPinInvalidating) then
+    FOnPinInvalidating(Self, APin, ALink);
+  if APin <> nil then
+    FSelection.RemovePin(APin);
+  if ALink <> nil then
+    FSelection.RemoveLinkFromSelection(ALink);
 end;
 
 procedure TNodeEditorController.SelectionChanged(Sender: TObject);
@@ -322,8 +345,7 @@ end;
 procedure TNodeEditorController.LoadPreparedGraph(AGraph: TNodeGraph);
 begin
   Changing;
-  FSelection.Clear;
-  FGraph.ExchangeContents(AGraph);
+  FGraph.ExchangeContents(AGraph, True);
   FGraph.ClearUndoRedo;
   DoChanged;
 end;
@@ -388,7 +410,7 @@ end;
 procedure TNodeEditorController.AddLink(FromPin, ToPin: TNodePin);
 begin
   Changing;
-  if (FromPin = nil) or (ToPin = nil) then
+  if not FGraph.CanAddLink(FromPin, ToPin) then
     Exit;
 
   ExecuteCommand(TAddLinkCommand.Create(FGraph, FromPin, ToPin));
@@ -633,6 +655,8 @@ end;
 procedure TNodeEditorController.Undo;
 begin
   Changing;
+  if CanUndo then
+    FSelection.Clear;
   FGraph.Undo;
 
   DoChanged;
@@ -641,7 +665,7 @@ end;
 procedure TNodeEditorController.ReconnectLink(ALink: TNodeLink; AOldPin, ANewPin: TNodePin);
 begin
   Changing;
-  if (ALink = nil) or (AOldPin = nil) or (ANewPin = nil) or (AOldPin = ANewPin) then
+  if (AOldPin = ANewPin) or not FGraph.CanReconnectLink(ALink, AOldPin, ANewPin) then
     Exit;
 
   ExecuteCommand(TReconnectLinkCommand.Create(FGraph, ALink, AOldPin, ANewPin));
@@ -659,6 +683,8 @@ end;
 procedure TNodeEditorController.Redo;
 begin
   Changing;
+  if CanRedo then
+    FSelection.Clear;
   FGraph.Redo;
   DoChanged;
 end;
@@ -687,11 +713,13 @@ begin
   begin // Remove batch
     FGraph.ExecuteBegin(Translate('Delete selection'));
     try
-      for var i := 0 to FSelection.LinkCount - 1 do
-        FGraph.RemoveLink(FSelection.GetLink(i));
-
-      for var i := FSelection.NodeCount - 1 downto 0 do
-        FGraph.RemoveNode(FSelection.GetNode(i));
+      var Links := FSelection.Links.ToArray;
+      var Nodes := FSelection.Nodes.ToArray;
+      FSelection.Clear;
+      for var Link in Links do
+        FGraph.RemoveLink(Link);
+      for var Node in Nodes do
+        FGraph.RemoveNode(Node);
 
       FGraph.ExecuteEnd;
     except
@@ -798,7 +826,7 @@ begin
   if not P2.CanAcceptMoreConnections then
     Exit;
 
-  Result := FGraph.CanConnect(P1, P2);
+  Result := FGraph.CanAddLink(P1, P2);
 end;
 
 function TNodeEditorController.CanPaste: Boolean;
@@ -886,11 +914,10 @@ begin
   //  FOnBeforeConnectPins(Self, FromPin, ToPin, Allow);
   if not Allow then
     Exit;
-  if not FGraph.CanConnect(FromPin, ToPin) then
+  if not FGraph.CanAddLink(FromPin, ToPin) then
     Exit;
 
-  if not FGraph.LinkExists(FromPin, ToPin) then
-    ExecuteCommand(TAddLinkCommand.Create(FGraph, FromPin, ToPin));
+  ExecuteCommand(TAddLinkCommand.Create(FGraph, FromPin, ToPin));
 
   //if Assigned(FOnAfterConnectPins) then
   //  FOnAfterConnectPins(Self, FromPin, ToPin);

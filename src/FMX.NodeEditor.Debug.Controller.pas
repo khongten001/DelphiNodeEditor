@@ -20,6 +20,7 @@ type
 
     FOnStateChanged: TNotifyEvent;
 
+    function GetExecutor: TGraphExecutor;
     procedure SetState(AValue: TDebugState);
     procedure OnThreadFinished(Sender: TObject; Success: Boolean; const ErrorMessage: string);
     procedure OnThreadError(Sender: TObject; const ErrorInfo: TThreadErrorInfo);
@@ -41,7 +42,7 @@ type
 
     property Editor: TNodeEditor read FEditor;
     property Debugger: TGraphDebugger read FDebugger;
-    property Executor: TGraphExecutor read FExecutor;
+    property Executor: TGraphExecutor read GetExecutor;
     property State: TDebugState read FState;
 
     property OnStateChanged: TNotifyEvent read FOnStateChanged write FOnStateChanged;
@@ -68,6 +69,14 @@ begin
   FExecutor.Free;
   FDebugger.Free;
   inherited Destroy;
+end;
+
+function TNodeEditorDebugger.GetExecutor: TGraphExecutor;
+begin
+  if FThread <> nil then
+    Result := FThread.Executor
+  else
+    Result := FExecutor;
 end;
 
 procedure TNodeEditorDebugger.SetState(AValue: TDebugState);
@@ -120,44 +129,34 @@ end;
 
 procedure TNodeEditorDebugger.Pause;
 begin
-  if FThread <> nil then
-    FThread.Pause
-  else if FDebugger <> nil then
-    FDebugger.Pause;
-
-  SetState(TDebugState.Paused);
+  if (FThread <> nil) and (FState = TDebugState.Running) and not FThread.Finished then
+    FThread.Pause;
 end;
 
 procedure TNodeEditorDebugger.ContinueExecution;
 begin
-  if FThread <> nil then
-    FThread.Continue
-  else if FDebugger <> nil then
-    FDebugger.Continue;
-
+  if (FThread = nil) or (FState <> TDebugState.Paused) then
+    Exit;
+  FThread.Continue;
   SetState(TDebugState.Running);
 end;
 
 procedure TNodeEditorDebugger.StepOver;
 begin
-  if FThread <> nil then
+  if (FThread <> nil) and (FState = TDebugState.Paused) then
   begin
     FThread.StepOver;
     SetState(TDebugState.Running);
-  end
-  else if FDebugger <> nil then
-    FDebugger.StepOver;
+  end;
 end;
 
 procedure TNodeEditorDebugger.StepInto;
 begin
-  if FThread <> nil then
+  if (FThread <> nil) and (FState = TDebugState.Paused) then
   begin
     FThread.StepInto;
     SetState(TDebugState.Running);
-  end
-  else if FDebugger <> nil then
-    FDebugger.StepInto;
+  end;
 end;
 
 procedure TNodeEditorDebugger.Stop;
@@ -173,6 +172,11 @@ begin
   if FDebugger <> nil then
     FDebugger.Continue; // resetting the pause state
 
+  if FEditor <> nil then
+  begin
+    FEditor.CurrentDebugNode := nil;
+    FEditor.DebugViewMode := False;
+  end;
   SetState(TDebugState.Stopped);
 end;
 
@@ -203,7 +207,15 @@ end;
 
 procedure TNodeEditorDebugger.OnThreadFinished(Sender: TObject; Success: Boolean; const ErrorMessage: string);
 begin
-  SetState(TDebugState.Stopped);
+  if FEditor <> nil then
+  begin
+    FEditor.CurrentDebugNode := nil;
+    FEditor.DebugViewMode := False;
+  end;
+  if Success then
+    SetState(TDebugState.Stopped)
+  else
+    SetState(TDebugState.Error);
 end;
 
 procedure TNodeEditorDebugger.OnThreadError(Sender: TObject; const ErrorInfo: TThreadErrorInfo);

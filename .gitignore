@@ -16,3 +16,5 @@ fmx/Linux64/*
 *.rsm
 /fmx/OSX64/*
 /fmx/Win64/Release/*
+/output/*
+/tests/*

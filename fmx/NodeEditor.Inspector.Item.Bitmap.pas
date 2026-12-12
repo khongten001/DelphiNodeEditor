@@ -6,18 +6,14 @@ uses
   System.SysUtils, System.Types, System.UITypes, System.Classes, System.Variants,
   FMX.Types, FMX.Graphics, FMX.Controls, FMX.Forms, FMX.Dialogs, FMX.StdCtrls,
   NodeEditor.Inspector.Item, FMX.Controls.Presentation, FMX.Layouts, FMX.Objects,
-  System.Rtti, FMX.MediaLibrary, System.Actions, FMX.ActnList, FMX.StdActns,
-  FMX.MediaLibrary.Actions;
+  System.Rtti;
 
 type
   TFrameInspectorItemBitmap = class(TFrameInspectorItem)
     ImageValue: TImage;
     ButtonChoose: TButton;
     OpenDialogImage: TOpenDialog;
-    ActionList: TActionList;
-    TakePhotoFromLibraryAction: TTakePhotoFromLibraryAction;
     procedure ButtonChooseClick(Sender: TObject);
-    procedure TakePhotoFromLibraryActionDidFinishTaking(Image: TBitmap);
   protected
     function GetValue: TValue; override;
     procedure SetValue(const Value: TValue); override;
@@ -40,9 +36,7 @@ begin
   begin
     ImageValue.Bitmap.LoadFromFile(OpenDialogImage.FileName);
     FChanged := True;
-  end
-  else
-    TakePhotoFromLibraryAction.Execute;
+  end;
 end;
 
 function TFrameInspectorItemBitmap.GetValue: TValue;
@@ -58,11 +52,6 @@ begin
   FChanged := False;
 end;
 
-procedure TFrameInspectorItemBitmap.TakePhotoFromLibraryActionDidFinishTaking(Image: TBitmap);
-begin
-  ImageValue.Bitmap := Image;
-  FChanged := True;
-end;
 
 end.
 

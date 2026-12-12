@@ -1,4 +1,4 @@
-inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
+﻿inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
   inherited LayoutDesc: TLayout
     inherited PathLabelIcon: TPathLabel
       Data.Path = {
@@ -63,13 +63,5 @@ inherited FrameInspectorItemBitmap: TFrameInspectorItemBitmap
     FilterIndex = 4
     Left = 136
     Top = 8
-  end
-  object ActionList: TActionList
-    Left = 152
-    Top = 8
-    object TakePhotoFromLibraryAction: TTakePhotoFromLibraryAction
-      Category = 'Media Library'
-      OnDidFinishTaking = TakePhotoFromLibraryActionDidFinishTaking
-    end
   end
 end

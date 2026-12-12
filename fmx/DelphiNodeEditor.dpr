@@ -10,9 +10,6 @@ uses
   System.StartUpCopy,
   System.SysUtils,
   FMX.Forms,
-  {$IF DEFINED(ANDROID) or DEFINED(IOS)}
-  FMX.Skia,
-  {$ENDIF }
   FMX.Types,
   NodeEditor.Main in 'NodeEditor.Main.pas' {FormMain},
   FMX.NodeEditor in '..\src\FMX.NodeEditor.pas',
@@ -21,7 +18,7 @@ uses
   FMX.NodeEditor.Node.Defaults in '..\src\FMX.NodeEditor.Node.Defaults.pas',
   FMX.NodeEditor.Graph.Command in '..\src\FMX.NodeEditor.Graph.Command.pas',
   FMX.NodeEditor.Graph in '..\src\FMX.NodeEditor.Graph.pas',
-  FMX.NodeEditor.Parser.JSON in '..\src\FMX.NodeEditor.Parser.JSON.pas',
+  FMX.NodeEditor.Parser.JSONDocument in '..\src\FMX.NodeEditor.Parser.JSONDocument.pas',
   FMX.NodeEditor.Types in '..\src\FMX.NodeEditor.Types.pas',
   FMX.NodeEditor.Controller in '..\src\FMX.NodeEditor.Controller.pas',
   FMX.NodeEditor.DAG in '..\src\FMX.NodeEditor.DAG.pas',
@@ -69,6 +66,7 @@ uses
   NodeEditor.Inspector.Item.Int in 'NodeEditor.Inspector.Item.Int.pas' {FrameInspectorItemInt: TFrame},
   NodeEditor.Inspector.Item.Bitmap in 'NodeEditor.Inspector.Item.Bitmap.pas' {FrameInspectorItemBitmap: TFrame},
   NodeEditor.Inspector.Item.Color in 'NodeEditor.Inspector.Item.Color.pas' {FrameInspectorItemColor: TFrame},
+  NodeEditor.Inspector.Item.Point in 'NodeEditor.Inspector.Item.Point.pas' {FrameInspectorItemPoint: TFrame},
   NodeEditor.Inspector.Item.Bool in 'NodeEditor.Inspector.Item.Bool.pas' {FrameInspectorItemBool: TFrame},
   FMX.NodeEditor.Node.JSON in '..\src\FMX.NodeEditor.Node.JSON.pas',
   NodeEditor.Inspector.Item.Memo in 'NodeEditor.Inspector.Item.Memo.pas' {FrameInspectorItemMemo: TFrame},
@@ -78,16 +76,12 @@ uses
 {$R *.res}
 
 type
-  TCanvasType = (GDI, DirectX11, DirectX9, Direct2D, SkiaOpenGL, SkiaVulkan);
+  TCanvasType = (GDI, DirectX11, DirectX9, Direct2D);
 
 var
   CanvasType: TCanvasType = TCanvasType.Direct2D;
 
 begin
-  {$IF DEFINED(ANDROID) or DEFINED(IOS)}
-  GlobalUseSkia := True;
-  {$ENDIF}
-
   case CanvasType of
     TCanvasType.GDI:
       begin
@@ -115,23 +109,8 @@ begin
         GlobalUseGPUCanvas := False;
         GlobalUseDX := True;
       end;
-    {$IF DEFINED(ANDROID) or DEFINED(IOS)}
-      TCanvasType.SkiaOpenGL:
-      begin
-        GlobalUseSkia := True;
-        GlobalUseVulkan := False;
-        GlobalUseSkiaRasterWhenAvailable := False;
-      end;
-    TCanvasType.SkiaVulkan:
-      begin
-        GlobalUseSkia := True;
-        GlobalUseVulkan := True;
-        GlobalUseSkiaRasterWhenAvailable := True;
-      end;
-    {$ENDIF}
   end;
   Application.Initialize;
-  Application.FormFactor.Orientations := [TFormOrientation.Portrait, TFormOrientation.InvertedPortrait, TFormOrientation.Landscape, TFormOrientation.InvertedLandscape];
   Application.CreateForm(TFormMain, FormMain);
   Application.Run;
 end.

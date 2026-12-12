@@ -1,4 +1,4 @@
-inherited FrameInspectorItemFloat: TFrameInspectorItemFloat
+﻿inherited FrameInspectorItemFloat: TFrameInspectorItemFloat
   inherited LayoutDesc: TLayout
     inherited PathLabelIcon: TPathLabel
       Data.Path = {
@@ -38,7 +38,6 @@ inherited FrameInspectorItemFloat: TFrameInspectorItemFloat
     Padding.Top = 4.000000000000000000
     Padding.Bottom = 4.000000000000000000
     object SpinBoxValue: TSpinBox
-      Touch.InteractiveGestures = [LongTap, DoubleTap]
       Align = Client
       TabOrder = 0
       Cursor = crIBeam

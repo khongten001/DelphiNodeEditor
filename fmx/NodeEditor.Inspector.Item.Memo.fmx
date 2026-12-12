@@ -1,4 +1,4 @@
-inherited FrameInspectorItemMemo: TFrameInspectorItemMemo
+﻿inherited FrameInspectorItemMemo: TFrameInspectorItemMemo
   Size.Height = 140.000000000000000000
   inherited PanelBG: TPanel
     Size.Height = 136.000000000000000000
@@ -15,7 +15,6 @@ inherited FrameInspectorItemMemo: TFrameInspectorItemMemo
     Padding.Bottom = 4.000000000000000000
     Size.Height = 140.000000000000000000
     object MemoValue: TMemo
-      Touch.InteractiveGestures = [Pan, LongTap, DoubleTap]
       DataDetectorTypes = []
       OnChangeTracking = MemoValueChangeTracking
       Align = Client

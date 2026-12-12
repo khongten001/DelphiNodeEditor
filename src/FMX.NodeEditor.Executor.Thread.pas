@@ -29,6 +29,7 @@ type
     FExecutor: TGraphExecutor;
     FStartNode: TExecutableNode;
     FSuccess: Boolean;
+    FDynamicPinsChanged: Boolean;
     FErrorMessage: string;
     FErrorInfo: TThreadErrorInfo;
 
@@ -72,6 +73,7 @@ type
     property OnError: TThreadErrorEvent read FOnError write FOnError;
     property OnDebuggerPaused: TDebuggerPauseThreadEvent read FOnDebuggerPaused write FOnDebuggerPaused;
 
+    property DynamicPinsChanged: Boolean read FDynamicPinsChanged;
     property Executor: TGraphExecutor read FExecutor;
     property ErrorInfo: TThreadErrorInfo read FErrorInfo;
     property LastTimeElapsed: TTimeSpan read FLastTimeElapsed;
@@ -91,6 +93,9 @@ begin
 
   FExecutor := TGraphExecutor.Create(AGraph);
   FExecutor.Debugger := ADebugger;
+  FExecutor.Context;
+  if ADebugger <> nil then
+    ADebugger.ResetSession;
 
   FStartNode := AStartNode;
   FSuccess := True;
@@ -187,6 +192,16 @@ end;
 
 procedure TGraphExecutionThread.DoFinished;
 begin
+  if not Terminated then
+    try
+      FDynamicPinsChanged := FExecutor.Context.ApplyDynamicPins;
+    except
+      on E: Exception do
+      begin
+        FSuccess := False;
+        FErrorMessage := E.Message;
+      end;
+    end;
   if Assigned(FOnFinished) then
     FOnFinished(Self, FSuccess, FErrorMessage);
 end;
@@ -199,7 +214,7 @@ end;
 
 procedure TGraphExecutionThread.DoDebuggerPaused;
 begin
-  if Assigned(FOnDebuggerPaused) then
+  if not Terminated and FExecutor.Debugger.IsPaused and Assigned(FOnDebuggerPaused) then
     FOnDebuggerPaused(Self, FPausedNode, FPausedPin, FExecutor.Context);
 end;
 
@@ -244,7 +259,7 @@ begin
 
       FExecutor.Context.OnNodeExecuted := HandleContextNodeExecuted;
 
-      FSuccess := FExecutor.ExecuteFromNode(FStartNode);
+      FSuccess := FExecutor.ExecuteFromNode(FStartNode, False);
       if not FSuccess then
       begin
         FErrorMessage := FExecutor.LastErrorMessage;

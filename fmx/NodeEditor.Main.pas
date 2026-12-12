@@ -9,16 +9,16 @@ uses
   FMX.Edit.Style.New, FMX.Grid.Style, FMX.Layouts, FMX.Menus, FMX.EditBox,
   FMX.SpinBox, FMX.Filter.Effects, FMX.Colors, FMX.Memo.Types, FMX.ScrollBox,
   FMX.Memo, System.Rtti, FMX.Grid, FMX.Objects, FMX.NodeEditor.Node,
-  FMX.NodeEditor.Node.Defaults, FMX.NodeEditor.Parser.JSON, FMX.NodeEditor.Types,
+  FMX.NodeEditor.Node.Defaults, FMX.NodeEditor.Parser.JSONDocument, FMX.NodeEditor.Types,
   FMX.Ani, FMX.ExtCtrls, FMX.TabControl, FMX.ComboTrackBar, FMX.ListBox,
-  FMX.ComboEdit, WinUI3.Form, WinUI3.Frame.Inner.Dialog, FMX.SearchBox, System.Math.Vectors,
-  System.ImageList, FMX.ImgList, NodeEditor.LegendItem,
-  FMX.NodeEditor.Executor.Runtime, System.Actions, FMX.ActnList,
+  FMX.ComboEdit, WinUI3.Form, WinUI3.Frame.Inner.Dialog, FMX.SearchBox,
+  System.Math.Vectors, System.ImageList, FMX.ImgList, NodeEditor.LegendItem,
+  FMX.NodeEditor.Executor.Runtime,
   NodeEditor.Inspector.Item.Float, NodeEditor.Inspector.Item.Color,
   NodeEditor.Inspector.Item, NodeEditor.Inspector.Item.Bitmap,
   NodeEditor.Inspector.Item.Text, NodeEditor.Inspector.Item.Int,
   NodeEditor.Inspector.Item.Bool, NodeEditor.Inspector.Item.Memo,
-  FMX.MediaLibrary, FMX.StdActns, FMX.MediaLibrary.Actions;
+  NodeEditor.Inspector.Item.Point;
 
 type
   {$SCOPEDENUMS ON}
@@ -161,18 +161,6 @@ type
     Label124: TLabel;
     CheckBoxCustomTitle: TCheckBox;
     CheckBoxCustomAccent: TCheckBox;
-    LayoutMobileMenu: TLayout;
-    RadioButtonMenuProjects: TRadioButton;
-    RadioButtonMenuSettings: TRadioButton;
-    RadioButtonMenuRun: TRadioButton;
-    RadioButtonMenuGraph: TRadioButton;
-    CornerButtonMenuAdd: TCornerButton;
-    PathLabel23: TPathLabel;
-    PanelMobileOverlay: TPanel;
-    LayoutMobileOverlay: TLayout;
-    LayoutZoomMobile: TLayout;
-    Button3: TButton;
-    Button4: TButton;
     MenuItem15: TMenuItem;
     MenuItem17: TMenuItem;
     ButtonZoomReset: TButton;
@@ -225,7 +213,6 @@ type
     MemoLog: TMemo;
     LayoutOverlay: TLayout;
     ListBoxMessages: TListBox;
-    ActionList1: TActionList;
     VertScrollBoxProps: TVertScrollBox;
     MenuItem20: TMenuItem;
     Panel18: TPanel;
@@ -394,7 +381,6 @@ type
     CheckBoxPanAnimation: TCheckBox;
     PathLabel4: TPathLabel;
     TimerLoading: TTimer;
-    LayoutMiniNav: TLayout;
     HorzScrollBoxDebug: THorzScrollBox;
     Layout1: TLayout;
     Layout2: TLayout;
@@ -404,10 +390,18 @@ type
     Panel1: TPanel;
     CheckBoxDebugControls: TCheckBox;
     PathLabel6: TPathLabel;
-    TakePhotoFromLibraryAction: TTakePhotoFromLibraryAction;
+    PanelDebugLayer: TPanel;
+    LayoutDebugValues: TLayout;
+    LayoutStack: TLayout;
+    SplitterDebugStack: TSplitter;
+    LabelDebugState: TLabel;
+    ListBoxDebugFrames: TListBox;
+    LabelDebugValues: TLabel;
+    MemoDebugValues: TMemo;
+    procedure ListBoxDebugFramesChange(Sender: TObject);
+    procedure ListBoxDebugFramesDblClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
-    procedure FormResize(Sender: TObject);
     procedure MenuItemFileLoadClick(Sender: TObject);
     procedure MenuItemFileNewClick(Sender: TObject);
     procedure MenuItemFileSaveClick(Sender: TObject);
@@ -443,13 +437,9 @@ type
     procedure PopupBoxStyleChange(Sender: TObject);
     procedure Button309Click(Sender: TObject);
     procedure ListBoxRegistryDragOver(Sender: TObject; const Data: TDragObject; const Point: TPointF; var Operation: TDragOperation);
-    procedure LayoutMobileMenuResize(Sender: TObject);
-    procedure CornerButtonMenuAddClick(Sender: TObject);
-    procedure RadioButtonMenuSettingsChange(Sender: TObject);
     procedure ButtonZoomResetClick(Sender: TObject);
     procedure ButtonZoomToSelectClick(Sender: TObject);
     procedure ComboBoxVisualLinkTypeChange(Sender: TObject);
-    procedure ButtonCloseWorkHistoryClick(Sender: TObject);
     procedure ChangeToolsTab(Sender: TObject);
     procedure ButtonAlignLeftClick(Sender: TObject);
     procedure ButtonAlignTopClick(Sender: TObject);
@@ -486,6 +476,7 @@ type
     procedure PaintRects(const UpdateRects: array of TRectF); override;
   private
     FEditor: TNodeEditor;
+    FRefreshingDebugStack: Boolean;
     FJsonNodeEditor: TJsonNodeEditor;
     FJSONImportDialog: TFrameInnerDialog;
 
@@ -505,6 +496,10 @@ type
 
     { Helpers }
     procedure UpdateStatus;
+    procedure RefreshDebugStack;
+    procedure RefreshDebugValues;
+    procedure AddDebugFrame(ANode: TCustomNode; Depth: Integer;
+      IsCurrent: Boolean; var FrameCount: Integer);
     procedure RefreshFromSelection;
     procedure ClearAllSections;
     procedure OnUpdatedStatus(Sender: TObject);
@@ -520,12 +515,9 @@ type
     procedure InitDemoGraphExec;
     procedure FindNode(const Position: TPointF; const SourcePinId: string);
     procedure ShowCompatibleNodeSearch;
-    procedure DesktopMode;
-    procedure AddNode;
   protected
     OverTheme: integer;
     OverAccentColor: TAlphaColor;
-    procedure MobileMode;
     procedure DoOnSettingChange; override;
     procedure Log(const Text: string; Kind: TLogKind);
     procedure LogClear;
@@ -539,7 +531,7 @@ var
 implementation
 
 uses
-  System.Math, System.JSON, System.Messaging, WinUI3.Dialogs,
+  System.JSON, System.Messaging, WinUI3.Dialogs,
   FMX.NodeEditor.Node.HTTP, FMX.NodeEditor.Node.Graphic,
   FMX.NodeEditor.Node.Engineering, FMX.NodeEditor.Form.Search,
   FMX.NodeEditor.Node.JSON, System.Threading, FMX.NodeEditor.Node.ControlFlow,
@@ -599,15 +591,8 @@ begin
   RegisterCustomNodes;
   UpdateNodeRegistry;
 
-  LayoutMobileMenu.Visible := False;
-  LayoutZoomMobile.Visible := False;
-  PanelMobileOverlay.Visible := False;
-  //
-  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
-  MobileMode;
-  {$ENDIF}
-  //
   InitDemoGraphExec;
+  RefreshDebugStack;
   UpdateStatus;
 end;
 
@@ -631,71 +616,6 @@ begin
   FEditor.OnExecutionFinished := nil;
 
   FEditor.Controller.OnChanged := nil;
-end;
-
-procedure TFormMain.DesktopMode;
-begin
-  //HideTitleBar := True;
-  //PanelEditor.StyleLookup := 'panelstyle_appbackground';
-  RadioButtonMenuProjects.IsChecked := True;
-  LayoutZoomMobile.Visible := False;
-  LayoutLeft.Parent := Self;
-  LayoutRight.Parent := Self;
-
-  LayoutLeft.Visible := True;
-  LayoutRight.Visible := True;
-
-  LayoutLeft.Align := TAlignLayout.Left;
-  LayoutRight.Align := TAlignLayout.Right;
-
-  LayoutLeft.Width := 300;
-  LayoutRight.Width := 300;
-  LayoutHead.Visible := True;
-  LayoutNavigator.Visible := True;
-  RectangleNav.Parent := LayoutNavigator;
-  //Constraints.MinHeight := 600;
-  Constraints.MinWidth := 350;
-  MenuBarMain.Visible := True;
-  LayoutHeadZoom.Visible := True;
-  StatusBar.Visible := True;
-  LayoutMobileMenu.Visible := False;
-  PanelEditor.Margins.Top := 11;
-  PanelMobileOverlay.Visible := False;
-end;
-
-procedure TFormMain.MobileMode;
-begin
-  //HideTitleBar := False;
-  //PanelEditor.StyleLookup := 'Panelstyle_background';
-  RadioButtonMenuProjects.IsChecked := True;
-  LayoutZoomMobile.Visible := True;
-  LayoutLeft.Visible := False;
-  LayoutRight.Visible := False;
-  RectangleNav.Parent := LayoutMiniNav;
-  LayoutNavigator.Visible := False;
-  {$IF DEFINED(ANDROID) OR DEFINED(IOS)}
-  LayoutHead.Visible := False;
-  {$ENDIF}
-  PanelEditor.Margins.Top := 1;
-  Constraints.MinHeight := 0;
-  Constraints.MinWidth := 0;
-  MenuBarMain.Visible := False;
-  LayoutHeadZoom.Visible := False;
-  StatusBar.Visible := False;
-  LayoutMobileMenu.Visible := True;
-  PanelMobileOverlay.Visible := False;
-  RadioButtonMenuGraph.StylesData['path.Data.Data'] := 'M20.6 11.3c.1-.1.2-.2.4-.2c.1 0 .3.1.4.2l1.2 1.2c.2.2.2.6 0 .8l-1 1l-2-2zM13 18.9l6-6.1l2.1 2.1l-6 6.1H13zm-2 .2v-1l.6-.6l6.5-6.5H4V8h16v1.1l2-2V6c0-1.1-.9-2-2-2H4c-.5 0-1 .2-1.4.6S2 5.5 2 6v12c0 .5.2 1 .6 1.4s.9.6 1.4.6h7z';
-  RadioButtonMenuProjects.StylesData['path.Data.Data'] := 'M2.998 5.246a2.25 2.25 0 0 1 2.25-2.25h2.507a2.25 2.25 0 0 1 2.25 2.25v2.507a2.25 2.25 0 0 1-2.25 2.25H7.25v3.707q.07.051.134.116l2.79 2.79q.065.065.117.135h3.714v-.5a2.25 2.25 0 0 1 2.25-2.25h2.494a2.25 ' +
-    '2.25 0 0 1 2.25 2.25v2.504a2.25 2.25 0 0 1-2.25 2.25h-2.494a2.25 2.25 0 0 1-2.25-2.25v-.504H10.29a1 1 0 0 1-.115.133l-2.791 2.792a1.25 1.25 0 0 1-1.768 0l-2.792-2.791a1.25 1.25 0 0 1 0-1.768l2.792-2.792a1 ' +
-    '1 0 0 1 .134-.116v-3.706h-.502a2.25 2.25 0 0 1-2.25-2.25z';
-
-  RadioButtonMenuRun.StylesData['path.Data.Data'] := 'M12.225 4.462C9.89 3.142 7 4.827 7 7.508V24.5c0 2.682 2.892 4.368 5.226 3.045l14.997-8.498c2.367-1.341 2.366-4.751 0-6.091z';
-  RadioButtonMenuSettings.StylesData['path.Data.Data'] := 'M1.911 7.383a8.5 8.5 0 0 1 1.78-3.08a.5.5 0 0 1 .54-.135l1.918.686a1 1 0 0 0 1.32-.762l.366-2.006a.5.5 0 0 1 .388-.4a8.5 8.5 0 0 1 3.554 0a.5.5 0 0 1 .388.4l.366 2.006a1 1 0 0 0 1.32.762l1.919-.686a.5.5 ' +
-    '0 0 1 .54.136a8.5 8.5 0 0 1 1.78 3.079a.5.5 0 0 1-.153.535l-1.555 1.32a1 1 0 0 0 0 1.524l1.555 1.32a.5.5 0 0 1 .152.535a8.5 8.5 0 0 1-1.78 3.08a.5.5 0 0 1-.54.135l-1.918-.686a1 1 0 0 0-1.32.762l-.366 2.007a.5.5 ' +
-    '0 0 1-.388.399a8.5 8.5 0 0 1-3.554 0a.5.5 0 0 1-.388-.4l-.366-2.006a1 1 0 0 0-1.32-.762l-1.918.686a.5.5 0 0 1-.54-.136a8.5 8.5 0 0 1-1.78-3.079a.5.5 0 0 1 .152-.535l1.555-1.32a1 1 0 0 0 0-1.524l-1.555-1.32a.5.5 ' +
-    '0 0 1-.152-.535m1.06-.006l1.294 1.098a2 2 0 0 1 0 3.05l-1.293 1.098c.292.782.713 1.51 1.244 2.152l1.596-.57q.155-.055.315-.085a2 2 0 0 1 2.326 1.609l.304 1.669a7.6 7.6 0 0 0 2.486 0l.304-1.67a1.998 1.998 ' +
-    '0 0 1 2.641-1.524l1.596.571a7.5 7.5 0 0 0 1.245-2.152l-1.294-1.098a1.998 1.998 0 0 1 0-3.05l1.294-1.098a7.5 7.5 0 0 0-1.245-2.152l-1.596.57a2 2 0 0 1-2.64-1.524l-.305-1.669a7.6 7.6 0 0 0-2.486 0l-.304 ' +
-    '1.669a2 2 0 0 1-2.64 1.525l-1.597-.571a7.5 7.5 0 0 0-1.244 2.152M7.502 10a2.5 2.5 0 1 1 5 0a2.5 2.5 0 0 1-5 0m1 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 0 0-3 0';
 end;
 
 procedure TFormMain.FOnItemOver(Sender: TObject; const Data: TDragObject; const Point: TPointF; var Operation: TDragOperation);
@@ -740,15 +660,6 @@ begin
   finally
     ListBoxRegistry.EndUpdate;
   end;
-end;
-
-procedure TFormMain.FormResize(Sender: TObject);
-begin
-  if Width < 900 then
-    MobileMode
-  else
-    DesktopMode;
-  UpdateStatus;
 end;
 
 procedure TFormMain.FormShow(Sender: TObject);
@@ -873,9 +784,171 @@ begin
   FEditor.Controller.AlignSelectedNodes(TAlignMode.CenterVertical);
 end;
 
-procedure TFormMain.ButtonCloseWorkHistoryClick(Sender: TObject);
+procedure TFormMain.AddDebugFrame(ANode: TCustomNode; Depth: Integer;
+  IsCurrent: Boolean; var FrameCount: Integer);
 begin
-  PanelMobileOverlay.Visible := False;
+  if ANode = nil then
+    Exit;
+  // Reuse rows so a refresh never destroys a control in its event handler.
+  var Item: TListBoxItem;
+  if FrameCount < ListBoxDebugFrames.Count then
+    Item := ListBoxDebugFrames.ListItems[FrameCount]
+  else
+  begin
+    Item := TListBoxItem.Create(ListBoxDebugFrames);
+    ListBoxDebugFrames.AddObject(Item);
+  end;
+  Item.Text := Format('#%d  %s', [Depth, ANode.Title]);
+  if IsCurrent then
+    Item.Text := 'Current: ' + Item.Text;
+  Item.ItemData.Detail := ANode.NodeType;
+  Item.TagString := ANode.Id;
+  Item.Visible := True;
+  Item.Enabled := True;
+  Inc(FrameCount);
+end;
+
+procedure TFormMain.RefreshDebugStack;
+begin
+  if FEditor = nil then
+    Exit;
+  var Paused := FEditor.IsExecutionPaused;
+  var Active := FEditor.IsExecutionRunning or Paused;
+  PanelDebugLayer.Visible := Active;
+  PanelInspector.Visible := not Active;
+  FRefreshingDebugStack := True;
+  ListBoxDebugFrames.BeginUpdate;
+  try
+    ListBoxDebugFrames.ItemIndex := -1;
+    var FrameCount := 0;
+    if Paused then
+    begin
+      // The worker waits for a main-thread command throughout this copy.
+      var Stack := FEditor.Debugger.ExecutionStack;
+      var Current := FEditor.CurrentDebugNode;
+      var LastCaller := Stack.Count - 1;
+      if (LastCaller >= 0) and (Stack[LastCaller].Node = Current) then
+        Dec(LastCaller);
+      AddDebugFrame(Current, LastCaller + 1, True, FrameCount);
+      for var I := LastCaller downto 0 do
+        AddDebugFrame(Stack[I].Node, Stack[I].Depth, False, FrameCount);
+      LabelDebugState.Text := Format('Paused. Stack frames: %d', [FrameCount]);
+    end
+    else if Active then
+      LabelDebugState.Text := 'Running. Pause to inspect the stack.'
+    else
+      LabelDebugState.Text := 'No active execution.';
+    for var I := FrameCount to ListBoxDebugFrames.Count - 1 do
+    begin
+      var Item := ListBoxDebugFrames.ListItems[I];
+      Item.IsSelected := False;
+      Item.TagString := '';
+      Item.Text := '';
+      Item.ItemData.Detail := '';
+      Item.Enabled := False;
+      Item.Visible := False;
+    end;
+    if FrameCount > 0 then
+      ListBoxDebugFrames.ItemIndex := 0;
+  finally
+    ListBoxDebugFrames.EndUpdate;
+    FRefreshingDebugStack := False;
+  end;
+  RefreshDebugValues;
+end;
+
+procedure TFormMain.RefreshDebugValues;
+
+  function ValueText(const Value: TValue): string;
+  begin
+    if Value.IsEmpty then
+      Exit('<empty>');
+    Result := NodeValueToStringDef(Value, '<unavailable>');
+    Result := Result.Replace(#13, '\r').Replace(#10, '\n');
+  end;
+
+begin
+  MemoDebugValues.Lines.BeginUpdate;
+  try
+    MemoDebugValues.Lines.Clear;
+    if (FEditor = nil) or not FEditor.IsExecutionPaused then
+    begin
+      MemoDebugValues.Lines.Add('Pause execution to inspect values.');
+      Exit;
+    end;
+    var Context := FEditor.ExecutionContext;
+    if Context = nil then
+      Exit;
+    // Variables belong to the shared execution context, not individual frames.
+    MemoDebugValues.Lines.Add('Context variables');
+    var Names := TStringList.Create;
+    try
+      for var Name in Context.GetVariableNames do
+        Names.Add(Name);
+      Names.Sort;
+      for var Name in Names do
+        MemoDebugValues.Lines.Add(Name + ' = ' + ValueText(Context.GetVariableValue(Name)));
+      if Names.Count = 0 then
+        MemoDebugValues.Lines.Add('<none>');
+    finally
+      Names.Free;
+    end;
+    var Item := ListBoxDebugFrames.Selected;
+    if (Item = nil) or Item.TagString.IsEmpty then
+      Exit;
+    var Node := FEditor.Graph.FindNodeById(Item.TagString);
+    if Node = nil then
+      Exit;
+    MemoDebugValues.Lines.Add('');
+    MemoDebugValues.Lines.Add('Frame: ' + Node.Title);
+    // Inspect existing values only: evaluating a pin can run nodes or pause again.
+    for var Direction := 0 to 1 do
+    begin
+      var Count := if Direction = 0 then Node.InputCount else Node.OutputCount;
+      for var I := 0 to Count - 1 do
+      begin
+        var Pin := if Direction = 0 then Node.GetInput(I) else Node.GetOutput(I);
+        if Pin.Kind <> TPinKind.Data then
+          Continue;
+        var Value: TValue;
+        var Available := Context.TryGetPinValue(Pin, Value);
+        if not Available and (Direction = 0) then
+        begin
+          var Link := FEditor.Graph.FindIncomingLink(Pin);
+          if Link <> nil then
+            Available := Context.TryGetPinValue(Link.FromPin, Value)
+          else if Pin.DefaultValue <> '' then
+          begin
+            Value := Pin.DefaultValue;
+            Available := True;
+          end;
+        end;
+        var Text := if Available then ValueText(Value) else '<not evaluated>';
+        var Prefix := if Direction = 0 then 'Input ' else 'Output ';
+        MemoDebugValues.Lines.Add(Prefix + Pin.Name + ' = ' + Text);
+      end;
+    end;
+  finally
+    MemoDebugValues.Lines.EndUpdate;
+  end;
+end;
+
+procedure TFormMain.ListBoxDebugFramesChange(Sender: TObject);
+begin
+  if not FRefreshingDebugStack then
+    RefreshDebugValues;
+end;
+
+procedure TFormMain.ListBoxDebugFramesDblClick(Sender: TObject);
+begin
+  if not FEditor.IsExecutionPaused or (ListBoxDebugFrames.Selected = nil) then
+    Exit;
+  var Node := FEditor.Graph.FindNodeById(ListBoxDebugFrames.Selected.TagString);
+  if Node <> nil then
+  begin
+    FEditor.SelectNode(Node, False);
+    FEditor.FocusNode(Node);
+  end;
 end;
 
 procedure TFormMain.ButtonDebugClearBreaksClick(Sender: TObject);
@@ -898,7 +971,7 @@ begin
   if Assigned(FEditor) then
   begin
     FEditor.PauseExecution;
-    Log('Execution paused', TLogKind.Info);
+    Log('Pause requested', TLogKind.Info);
   end;
 end;
 
@@ -1417,14 +1490,6 @@ begin
   Log('The complete exec graph of the sieve is loaded.', TLogKind.Succ);
 end;
 
-procedure TFormMain.LayoutMobileMenuResize(Sender: TObject);
-begin
-  for var Control in LayoutMobileMenu.Controls do
-    Control.Width := Trunc(LayoutMobileMenu.Width / 5);
-  CornerButtonMenuAdd.XRadius := Min(CornerButtonMenuAdd.Width / 2, CornerButtonMenuAdd.Height / 2);
-  CornerButtonMenuAdd.YRadius := CornerButtonMenuAdd.XRadius;
-end;
-
 procedure TFormMain.ListBoxRegistryDragOver(Sender: TObject; const Data: TDragObject; const Point: TPointF; var Operation: TDragOperation);
 begin
   Operation := TDragOperation.None;
@@ -1705,7 +1770,6 @@ begin
   end;
 end;
 
-
 procedure TFormMain.MenuItemJSONSaveClick(Sender: TObject);
 begin
   if SaveDialogJSON.Execute then
@@ -1811,33 +1875,6 @@ begin
   Fill.Gradient.Color1 := ComboColorBoxThemeGradient2.Color;
 end;
 
-procedure TFormMain.CornerButtonMenuAddClick(Sender: TObject);
-begin
-  AddNode;
-end;
-
-procedure TFormMain.RadioButtonMenuSettingsChange(Sender: TObject);
-begin
-  var Layout: TControl := nil;
-  if RadioButtonMenuSettings.IsChecked then
-    Layout := LayoutRight
-  else if RadioButtonMenuGraph.IsChecked then
-    Layout := LayoutLeft;
-  if Layout <> nil then
-  begin
-    for var Control in LayoutMobileOverlay.Controls do
-      Control.Visible := False;
-    Layout.Parent := LayoutMobileOverlay;
-    Layout.Align := TAlignLayout.Client;
-    Layout.Visible := True;
-    Layout.Margins.Left := 0;
-    PanelMobileOverlay.Visible := True;
-    PanelMobileOverlay.BringToFront;
-  end
-  else
-    PanelMobileOverlay.Visible := False;
-end;
-
 procedure TFormMain.RefreshFromSelection;
 begin
   UpdateStatus;
@@ -1923,6 +1960,20 @@ begin
               Frame.Align := TAlignLayout.Top;
               Frame.PropName := V.Name;
               Frame.Value := V.StringValue;
+              VertScrollBoxProps.AddObject(Frame);
+            end;
+          TNodeValueKind.Point:
+            begin
+              var Frame := TFrameInspectorItemPoint.Create(VertScrollBoxProps);
+              Frame.Position.Y := 100000;
+              Frame.Align := TAlignLayout.Top;
+              Frame.PropName := V.Name;
+              if V.IsHaveMinMax then
+              begin
+                Frame.Min := V.Min;
+                Frame.Max := V.Max;
+              end;
+              Frame.Value := TValue.From<TPointF>(V.PointValue);
               VertScrollBoxProps.AddObject(Frame);
             end;
           TNodeValueKind.Color:
@@ -2023,26 +2074,6 @@ begin
   end;
 end;
 
-procedure TFormMain.AddNode;
-begin
-  var Form := TFormNodeEditorSearch.CreateSearch(Self, FEditor.Graph.Registry);
-  Form.Show;
-  Form.OnSelectNode :=
-    procedure(NodeType: string)
-    begin
-      var N := FEditor.Graph.Registry.CreateNode(NodeType, FEditor.SnapWorldPoint(FEditor.LastWorldMousePos));
-      try
-        FEditor.Controller.AddNode(N);
-      except
-        N.Free;
-        raise;
-      end;
-      FEditor.SelectNode(N, False);
-      Form.Close;
-      TThread.ForceQueue(nil, Form.Free);
-    end;
-end;
-
 procedure TFormMain.OnEditorExecutionFinished(Sender: TObject; Success: boolean; const ErrorMessage: string);
 begin
   UpdateStatus;
@@ -2072,6 +2103,7 @@ end;
 
 procedure TFormMain.OnEditorExecutionStateChanged(Sender: TObject);
 begin
+  RefreshDebugStack;
   UpdateStatus;
 end;
 
@@ -2225,9 +2257,12 @@ begin
 
   actToggleBreakpoint.Enabled := FEditor.SelectedNodeCount > 0;
   actClearBreakpoints.Enabled := True; }
-  LabelStat1.Text := if IsRunning then 'RUNNING' else if IsPaused then 'PAUSED' else 'STOPPED';
-
-  LabelStat1.Text := SelStr;
+  LabelStat1.Text := (if IsRunning then 'RUNNING' else if IsPaused then 'PAUSED' else 'STOPPED') + ' | ' + SelStr;
+  ButtonDebugPause.Enabled := IsRunning;
+  ButtonDebugContinue.Enabled := IsPaused;
+  ButtonDebugStepInto.Enabled := IsPaused;
+  ButtonDebugStepOver.Enabled := IsPaused;
+  ButtonDebugStop.Enabled := IsRunning or IsPaused;
   LabelStat2.Text := Format('Nodes: %d | Links: %d', [FEditor.Graph.Nodes.Count, FEditor.Graph.Links.Count]);
   LabelStat3.Text := Format('Zoom: %.0f%%', [FEditor.Zoom * 100]);
   ButtonZoom.Text := Format('%.0f%%', [FEditor.Zoom * 100]);

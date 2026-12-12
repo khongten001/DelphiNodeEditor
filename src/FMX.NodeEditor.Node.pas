@@ -78,6 +78,7 @@ type
     Hidden: Boolean;
     Advanced: Boolean;
     AllowMultipleConnections: Boolean;
+    SchemaManaged: Boolean;
     SortIndex: Integer;
     Connected: Boolean;
     Highlight: Boolean;
@@ -118,6 +119,8 @@ type
       HeaderHeight = 28;
       BottomPad = 10;
       PinRadius = 8;
+      ReroutePinHitRadius = 10;
+      ReroutePinInset = 8;
       ResizeEdgeSize = 16;
       RectCornerRadius = 10; //10
       ZoomDetailLimit = 0.4;
@@ -136,6 +139,7 @@ type
     FTextLayoutComment: TTextLayout;
     FNodeType: string;
   protected
+    procedure InitializeReroute(const ANodeType: string);
     procedure SetHeight(const Value: Integer); virtual;
     procedure SetWidth(const Value: Integer); virtual;
     function GetDefaultHeaderColor: TAlphaColor; virtual;
@@ -170,16 +174,20 @@ type
     destructor Destroy; override;
 
     procedure SetupPins; virtual;
+    // Repair cached pin fields after loading or editing pin membership.
+    procedure RebindPins; virtual;
 
     procedure ClearPins;
     function AddInputPin(const AName: string; ADataType: TNodeValueKind; AAny: Boolean; AKind: TPinKind): TNodePin; overload;
     function AddInputPinAndValue(const AName: string; ADataType: TNodeValueKind; AAny: Boolean; AKind: TPinKind; Default: TValue): TNodePin; overload;
     function AddOutputPin(const AName: string; ADataType: TNodeValueKind; AAny: Boolean; AKind: TPinKind): TNodePin;
-    function RemovePin(APin: TNodePin): Boolean; inline;
+    function RemovePin(APin: TNodePin): Boolean;
     procedure ReindexPins; inline;
     procedure AutoLayoutPins; virtual;
     procedure UpdateNodeData; virtual;
+    function DescribeConfiguredOutputPins(out Specs: TArray<TDynamicPinSpec>): Boolean; virtual;
 
+    function MinimumHeight: Integer; virtual;
     function InputCount: integer;
     function OutputCount: integer;
     function GetInput(Index: integer): TNodePin;
@@ -220,9 +228,9 @@ type
     procedure AssignPinFromJSON(APin: TNodePin; AObj: TJSONValue); virtual;
     procedure LoadPinsFromJSON(APinsArr: TJSONArray); virtual;
     procedure LoadValuesFromJSON(AValuesArr: TJSONArray); virtual;
-    procedure RebindPins; virtual;
     procedure SetNodeType(const Value: string); virtual;
   private
+    procedure PaintReroute(Canvas: TCanvas; const Bounds: TRectF; Zoom: Double; Opacity: Single);
     procedure DrawGrip(Canvas: TCanvas; Zoom, OffsetX, OffsetY: Double; const AOpacity: Single = 1.0);
     procedure SetIconPath(const Value: string);
     procedure UpdateIconPath;
@@ -244,12 +252,8 @@ type
 
   TRerouteNode = class(TCustomNode)
   public
-    function GetPinLocalPosition(APin: TNodePin): TPoint; override;
     constructor Create; override;
     procedure SetupPins; override;
-    procedure AutoLayoutPins; override;
-  public
-    procedure Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom: Double; OffsetX, OffsetY: Double; Opacity: Single); override;
   end;
 
   TCommentNode = class(TCustomNode)
@@ -391,6 +395,9 @@ begin
       Exit;
   end;
 
+  if AObj.GetValue('schemaManaged', False) then
+    Exit;
+
   var PinName := AObj.GetValue('name', '');
   var Dir := StrToPinDirection(AObj.GetValue('direction', 'input'));
   var Kind := StrToPinKind(AObj.GetValue('kind', 'data'));
@@ -414,6 +421,7 @@ begin
   APin.Hidden := AObj.GetValue('hidden', APin.Hidden);
   APin.Advanced := AObj.GetValue('advanced', APin.Advanced);
   APin.AllowMultipleConnections := AObj.GetValue('allowMultipleConnections', APin.AllowMultipleConnections);
+  APin.SchemaManaged := AObj.GetValue('schemaManaged', False);
   APin.SortIndex := AObj.GetValue('sortIndex', APin.SortIndex);
 
   var PinTypeObj := AObj.GetValue<TJSONObject>('pinType', nil);
@@ -430,28 +438,43 @@ begin
   if APinsArr = nil then
     Exit;
 
-  for var PinObj in APinsArr do
-  begin
-    var P := FindExistingPinForLoad(PinObj);
-
-    if P = nil then
+  var Loaded := TList<TNodePin>.Create;
+  try
+    for var PinObj in APinsArr do
     begin
-      var Dir := StrToPinDirection(PinObj.GetValue('direction', 'input'));
-      var Kind := StrToPinKind(PinObj.GetValue('kind', 'data'));
-      var Name := PinObj.GetValue('name', '');
-
-      if Dir = TPinDirection.Input then
-        P := AddInputPin(Name, TNodeValueKind.Null, False, Kind)
-      else
-        P := AddOutputPin(Name, TNodeValueKind.Null, False, Kind);
+      var P := FindExistingPinForLoad(PinObj);
+      if P = nil then
+      begin
+        var Dir := StrToPinDirection(PinObj.GetValue('direction', 'input'));
+        var Kind := StrToPinKind(PinObj.GetValue('kind', 'data'));
+        var Name := PinObj.GetValue('name', '');
+        if Dir = TPinDirection.Input then
+          P := AddInputPin(Name, TNodeValueKind.Null, False, Kind)
+        else
+          P := AddOutputPin(Name, TNodeValueKind.Null, False, Kind);
+      end;
+      if Loaded.Contains(P) then
+        raise ENodeEditorException.Create('Duplicate serialized pin');
+      Loaded.Add(P);
     end;
-
-    AssignPinFromJSON(P, PinObj);
-    P.OwnerNode := Self;
+    for var I := FInputs.Count - 1 downto 0 do
+      if not Loaded.Contains(FInputs[I]) then
+        FInputs.Delete(I);
+    for var I := FOutputs.Count - 1 downto 0 do
+      if not Loaded.Contains(FOutputs[I]) then
+        FOutputs.Delete(I);
+    // Adding pins reindexes the existing lists. Apply serialized order only
+    // after the full membership has been established.
+    for var I := 0 to Loaded.Count - 1 do
+    begin
+      AssignPinFromJSON(Loaded[I], APinsArr.Items[I]);
+      Loaded[I].OwnerNode := Self;
+    end;
+    SortPinsBySortIndex;
+    AutoLayoutPins;
+  finally
+    Loaded.Free;
   end;
-
-  SortPinsBySortIndex;
-  AutoLayoutPins;
 end;
 
 procedure TCustomNode.LoadValuesFromJSON(AValuesArr: TJSONArray);
@@ -471,8 +494,29 @@ end;
 
 procedure TCustomNode.RebindPins;
 begin
-  // Descendants can override to update
-  // specific fields like FExecIn, FValueOut, etc.
+  if FixedSize and (VisualKind = TNodeVisualKind.Reroute) then
+  begin
+    // Upgrade single-output relays saved by older editors.
+    for var Pin in FInputs do
+      Pin.AllowMultipleConnections := False;
+    for var Pin in FOutputs do
+      Pin.AllowMultipleConnections := True;
+    AutoLayoutPins;
+  end;
+end;
+
+procedure TCustomNode.InitializeReroute(const ANodeType: string);
+begin
+  MinWidth := 46;
+  MinHeight := 18;
+  FixedSize := True;
+  FWidth := MinWidth;
+  FHeight := MinHeight;
+  NodeType := ANodeType;
+  VisualKind := TNodeVisualKind.Reroute;
+  Title := '';
+  HeaderColor := $FF6956F5;
+  BodyColor := $FF303136;
 end;
 
 function TCustomNode.GetDefaultHeaderColor: TAlphaColor;
@@ -493,12 +537,21 @@ begin
   Result := TAlphaColors.White;
 end;
 
+function TCustomNode.MinimumHeight: Integer;
+begin
+  if VisualKind = TNodeVisualKind.Reroute then
+    Result := MinHeight
+  else
+    Result := Max(Max(60, MinHeight),
+      Max(InputCount, OutputCount) * 30 + HeaderHeight + BottomPad);
+end;
+
 procedure TCustomNode.SetHeight(const Value: Integer);
 begin
   if Collapsed or FixedSize then
     Exit;
   if VisualKind <> TNodeVisualKind.Reroute then
-    FHeight := Max(60, Max(Max(InputCount, OutputCount) * 30 + HeaderHeight + BottomPad, Value))
+    FHeight := Max(MinimumHeight, Value)
   else
     FHeight := Value;
   AutoLayoutPins;
@@ -512,6 +565,12 @@ end;
 procedure TCustomNode.UpdateNodeData;
 begin
 
+end;
+
+function TCustomNode.DescribeConfiguredOutputPins(out Specs: TArray<TDynamicPinSpec>): Boolean;
+begin
+  Specs := nil;
+  Result := False;
 end;
 
 procedure TCustomNode.SetIconPath(const Value: string);
@@ -610,6 +669,7 @@ begin
 
   if Result then
   begin
+    RebindPins;
     ReindexPins;
     AutoLayoutPins;
   end;
@@ -631,6 +691,20 @@ end;
 
 procedure TCustomNode.AutoLayoutPins;
 begin
+  if VisualKind = TNodeVisualKind.Reroute then
+  begin
+    for var Pin in FInputs do
+      Pin.LocalY := Height div 2;
+    for var Pin in FOutputs do
+      Pin.LocalY := Height div 2;
+    Exit;
+  end;
+
+  // Pin creation can increase the minimum after the constructor has set the size.
+  // Grow only, preserving a user-resized or deserialized expanded height.
+  if not FixedSize and (VisualKind = TNodeVisualKind.Normal) then
+    FHeight := Max(FHeight, MinimumHeight);
+
   var MaxCount := Max(FInputs.Count, FOutputs.Count);
   if MaxCount <= 0 then
     Exit;
@@ -746,6 +820,12 @@ end;
 
 function TCustomNode.GetPinLocalPosition(APin: TNodePin): TPoint;
 begin
+  if VisualKind = TNodeVisualKind.Reroute then
+  begin
+    var PinX := if APin.Direction = TPinDirection.Input then ReroutePinInset else Width - ReroutePinInset;
+    Exit(Point(PinX, Height div 2));
+  end;
+
   if APin.Direction = TPinDirection.Input then
   begin
     if Collapsed then
@@ -781,36 +861,10 @@ begin
   Result := PointF(X + LocalPos.X, Y + LocalPos.Y);
 end;
 
-function TCustomNode.HitTest(WX, WY: Single): boolean;
-var
-  CX, CY, RX, RY: single;
-  DX, DY: single;
-  RX2, RY2: single;
-  L, T, R, B: single;
+function TCustomNode.HitTest(WX, WY: Single): Boolean;
 begin
   if VisualKind = TNodeVisualKind.Reroute then
-  begin
-    CX := X + Width * 0.5;
-    CY := Y + Height * 0.5;
-    RX := Max(16, Width * 0.5 + 8);
-    RY := Max(16, Height * 0.5 + 8);
-
-    L := CX - RX;
-    T := CY - RY;
-    R := CX + RX;
-    B := CY + RY;
-
-    if (WX < L) or (WY < T) or (WX > R) or (WY > B) then
-      Exit(False);
-
-    DX := WX - CX;
-    DY := WY - CY;
-    RX2 := RX * RX;
-    RY2 := RY * RY;
-
-    Result := (DX * DX * RY2 + DY * DY * RX2) <= (RX2 * RY2);
-    Exit;
-  end;
+    Exit((WX >= X) and (WX <= X + Width) and (WY >= Y) and (WY <= Y + Height));
   if Collapsed then
     Result := (WX >= X) and (WY >= Y) and (WX <= X + Width) and (WY <= Y + HeaderHeight)
   else
@@ -965,8 +1019,74 @@ begin
   FTextLayoutComment := TTextLayoutManager.TextLayoutByCanvas(Canvas.ClassType).Create(Canvas);
 end;
 
+procedure TCustomNode.PaintReroute(Canvas: TCanvas; const Bounds: TRectF; Zoom: Double; Opacity: Single);
+
+  procedure DrawPin(Pin: TNodePin);
+  begin
+    if Pin.Hidden then
+      Exit;
+
+    var Local := GetPinLocalPosition(Pin);
+    var Center := PointF(Bounds.Left + Local.X * Zoom, Bounds.Top + Local.Y * Zoom);
+    var Radius: Single := 4 * Zoom;
+    var Ring := TRectF.Create(Center.X - Radius, Center.Y - Radius,
+      Center.X + Radius, Center.Y + Radius);
+    var Color := HeaderColor;
+    if Pin.Id = HoveredPinId then
+      case HoveredPinCompatible of
+        TPinCompatible.True: Color := $FF00C251;
+        TPinCompatible.False: Color := $FFCF5600;
+      end;
+
+    Canvas.Fill.Color := $FF1A1B1E;
+    Canvas.FillEllipse(Ring, Opacity);
+    Canvas.Stroke.Color := Color;
+    Canvas.Stroke.Thickness := 1.2 * Zoom;
+    if (Pin.Id = HoveredPinId) or Pin.Selected or Pin.Highlight then
+      Canvas.Stroke.Thickness := 2 * Zoom;
+    Canvas.DrawEllipse(Ring, Opacity);
+
+    if Pin.Connected then
+    begin
+      Ring.Inflate(-2 * Zoom, -2 * Zoom);
+      Canvas.Fill.Color := Color;
+      Canvas.FillEllipse(Ring, Opacity);
+    end;
+  end;
+
+begin
+  if Zoom < ZoomDetailLimitExt then
+    Exit;
+
+  var Corner: Single := 5 * Zoom;
+  Canvas.Fill.Kind := TBrushKind.Solid;
+  Canvas.Fill.Color := $FF303136;
+  Canvas.FillRect(Bounds, Corner, Corner, AllCorners, Opacity);
+  Canvas.Stroke.Kind := TBrushKind.Solid;
+  Canvas.Stroke.Thickness := Zoom;
+  Canvas.Stroke.Color := $FF414247;
+  if Selected or Hovered then
+    Canvas.Stroke.Color := $FFFFD740;
+  Canvas.DrawRect(Bounds, Corner, Corner, AllCorners, Opacity);
+
+  Canvas.Stroke.Color := $FF202126;
+  var Middle := Bounds.CenterPoint.X;
+  Canvas.DrawLine(PointF(Middle, Bounds.Top + Zoom), PointF(Middle, Bounds.Bottom - Zoom), Opacity);
+
+  for var Pin in FInputs do
+    DrawPin(Pin);
+  for var Pin in FOutputs do
+    DrawPin(Pin);
+end;
+
 procedure TCustomNode.Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom: Double; OffsetX, OffsetY: Double; Opacity: Single);
 begin
+  if VisualKind = TNodeVisualKind.Reroute then
+  begin
+    PaintReroute(Canvas, NodeBounds, Zoom, Opacity);
+    Exit;
+  end;
+
   if Zoom < 0.05 then
   begin
     // Fill Body
@@ -1222,6 +1342,8 @@ begin
     PinObj.AddPair('hidden', P.Hidden);
     PinObj.AddPair('advanced', P.Advanced);
     PinObj.AddPair('allowMultipleConnections', P.AllowMultipleConnections);
+    if P.SchemaManaged then
+      PinObj.AddPair('schemaManaged', True);
     PinObj.AddPair('sortIndex', P.SortIndex);
 
     if P.PinType <> nil then
@@ -1251,6 +1373,8 @@ begin
     PinObj.AddPair('hidden', P.Hidden);
     PinObj.AddPair('advanced', P.Advanced);
     PinObj.AddPair('allowMultipleConnections', P.AllowMultipleConnections);
+    if P.SchemaManaged then
+      PinObj.AddPair('schemaManaged', True);
     PinObj.AddPair('sortIndex', P.SortIndex);
 
     if P.PinType <> nil then
@@ -1291,6 +1415,13 @@ begin
   IconPath := AObj.GetValue('icon', IconPath);
   X := AObj.GetValue('x', X);
   Y := AObj.GetValue('y', Y);
+  if FixedSize and (VisualKind = TNodeVisualKind.Reroute) and
+    (AObj.GetValue('width', Width) = 20) and (AObj.GetValue('height', Height) = 20) then
+  begin
+    // Keep the old relay's center at the same position on the canvas.
+    X := X + (20 - Width) / 2;
+    Y := Y + (20 - Height) / 2;
+  end;
   Collapsed := False;
   Width := AObj.GetValue('width', Width);
   Height := AObj.GetValue('height', Height);
@@ -1363,6 +1494,11 @@ begin
     Exit(True);
 
   if TypeId = AOther.TypeId then
+    Exit(True);
+
+  // Called with the output type first: text acceptance belongs to the input.
+  if (TypeId = TNodeValueKind.String) and
+    (TPinTypeFlag.AcceptsString in AOther.Flags) then
     Exit(True);
 
   if (TypeId = TNodeValueKind.Integer) and (AOther.TypeId = TNodeValueKind.Float) then
@@ -1890,7 +2026,7 @@ begin
   inherited;
   NodeType := 'default';
   Width := 180;
-  Height := 120;
+  Height := 0;
 end;
 
 procedure TDefaultNode.SetupPins;
@@ -1902,102 +2038,17 @@ end;
 
 { TRerouteNode }
 
-function TRerouteNode.GetPinLocalPosition(APin: TNodePin): TPoint;
-begin
-  if APin = nil then
-    Exit(Point(0, 0));
-
-  Result := Rect(0, 0, Width, Height).CenterPoint;
-end;
-
-procedure TRerouteNode.Paint(Canvas: TCanvas; const NodeBounds: TRectF; Zoom, OffsetX, OffsetY: Double; Opacity: Single);
-begin
-  if Zoom < ZoomDetailLimitExt then
-    Exit;
-  if FTextLayout = nil then
-    CreateTextLayout(Canvas);
-
-  var Radius := PinRadius * Zoom;
-  var Center := NodeBounds.CenterPoint;
-
-  Canvas.Fill.Kind := TBrushKind.Solid;
-  Canvas.Stroke.Kind := TBrushKind.Solid;
-
-  // Frame
-  if Selected then
-  begin
-    Canvas.Fill.Kind := TBrushKind.Solid;
-    Canvas.Fill.Color := TAlphaColors.White;
-    var SelRect := NodeBounds;
-    SelRect.Inflate(3 * Zoom, 3 * Zoom);
-    Canvas.FillEllipse(SelRect, Opacity * 0.3);
-  end;
-
-  // Body
-  if Hovered or Highlighted then
-  begin
-    Canvas.Stroke.Kind := TBrushKind.Solid;
-    if Highlighted then
-      Canvas.Fill.Color := GetInput(0).PinType.Color
-    else
-      Canvas.Fill.Color := $FFFFD740;
-    Canvas.Stroke.Color := $FFFFD740;
-    Canvas.Stroke.Thickness := 2 * Zoom;
-  end
-  else
-  begin
-    Canvas.Fill.Color := GetInput(0).PinType.Color;
-    Canvas.Stroke.Kind := TBrushKind.Solid;
-    Canvas.Stroke.Color := HeaderColor;
-    Canvas.Stroke.Thickness := 2 * Zoom;
-    Radius := Radius * 0.8;
-  end;
-
-  var BodyRect := RectF(Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
-
-  // Highlight frame
-  Canvas.DrawEllipse(BodyRect, Opacity);
-
-  // Body
-  BodyRect.Inflate(-Radius * 0.4, -Radius * 0.4);
-  Canvas.FillEllipse(BodyRect, Opacity);
-end;
-
-procedure TRerouteNode.AutoLayoutPins;
-begin
-  for var i := 0 to FInputs.Count - 1 do
-    FInputs[i].LocalY := Height div 2;
-
-  for var i := 0 to FOutputs.Count - 1 do
-    FOutputs[i].LocalY := Height div 2;
-end;
-
 constructor TRerouteNode.Create;
 begin
   inherited;
-  MinWidth := 20;
-  MinHeight := 20;
-  FixedSize := True;
-  FWidth := 20;
-  FHeight := 20;
-  NodeType := 'reroute';
-  VisualKind := TNodeVisualKind.Reroute;
-  Title := '';
-  HeaderColor := $FF737373;
-  BodyColor := $FF737373;
+  InitializeReroute('reroute');
 end;
 
 procedure TRerouteNode.SetupPins;
 begin
   ClearPins;
-  AddOutputPin('', TNodeValueKind.Null, True, TPinKind.Data);
   AddInputPin('', TNodeValueKind.Null, True, TPinKind.Data);
-
-  if InputCount > 0 then
-    GetInput(0).AllowMultipleConnections := False;
-
-  if OutputCount > 0 then
-    GetOutput(0).AllowMultipleConnections := False;
+  AddOutputPin('', TNodeValueKind.Null, True, TPinKind.Data);
 end;
 
 { TCommentNode }

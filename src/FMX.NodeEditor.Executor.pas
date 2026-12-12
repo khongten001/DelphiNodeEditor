@@ -31,7 +31,7 @@ type
     property LastErrorMessage: string read FLastErrorMessage;
 
     function ExecuteAllDataFlow: Boolean;
-    function ExecuteFromNode(ANode: TCustomNode): Boolean;
+    function ExecuteFromNode(ANode: TCustomNode; AResetSession: Boolean = True): Boolean;
     function ExecuteFromExecPin(APin: TNodePin): Boolean;
 
     function EvaluatePin(APin: TNodePin; out AValue: TValue): Boolean;
@@ -127,7 +127,7 @@ begin
   end;
 end;
 
-function TGraphExecutor.ExecuteFromNode(ANode: TCustomNode): Boolean;
+function TGraphExecutor.ExecuteFromNode(ANode: TCustomNode; AResetSession: Boolean): Boolean;
 begin
   Result := False;
   ClearError;
@@ -147,13 +147,18 @@ begin
   try
     Context.Clear;
     Context.Debugger := FDebugger;
-    if FDebugger <> nil then
+    if AResetSession and (FDebugger <> nil) then
       FDebugger.ResetSession;
 
     Result := FGraph.ExecuteFromNode(ANode, Context);
   except
     on E: ENodeExecutionStopped do
       raise;
+    on E: ENodeCycleDetected do
+    begin
+      SetError(TGraphExecutionError.GraphCycleDetected, E.Message);
+      Exit(False);
+    end;
     on E: ENodeDebuggerPause do
     begin
       SetError(TGraphExecutionError.NodeEvaluationFailed, E.Message);
@@ -204,6 +209,11 @@ begin
   except
     on E: ENodeExecutionStopped do
       raise;
+    on E: ENodeCycleDetected do
+    begin
+      SetError(TGraphExecutionError.GraphCycleDetected, E.Message);
+      Exit(False);
+    end;
     on E: ENodeDebuggerPause do
     begin
       SetError(TGraphExecutionError.NodeEvaluationFailed, E.Message);

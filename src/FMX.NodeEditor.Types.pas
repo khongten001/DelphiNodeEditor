@@ -19,7 +19,7 @@ type
 
   //TExecutionMode = (DataFlow, ControlFlow, Mixed);
 
-  TGraphExecutionError = (None, GraphIsNil, InvalidStartNode, DataCycleDetected, NodeEvaluationFailed, PinEvaluationFailed, ExecStepLimitExceeded);
+  TGraphExecutionError = (None, GraphIsNil, InvalidStartNode, DataCycleDetected, NodeEvaluationFailed, PinEvaluationFailed, ExecStepLimitExceeded, GraphCycleDetected);
 
   TNodeValueState = (Missing, Evaluating, Ready);
 
@@ -47,13 +47,22 @@ type
 
   TPinDirection = (Input, Output);
 
-  TPinTypeFlag = (Any, &Array, List, Map, &Object, Nullable, Optional, Generic, Wildcard);
+  TPinTypeFlag = (Any, &Array, List, Map, &Object, Nullable, Optional, Generic, Wildcard, AcceptsString);
 
   TPinTypeFlags = set of TPinTypeFlag;
 
   TPinKind = (Data, Exec);
 
   TPinCompatible = (Undefined, True, False);
+
+  TDynamicPinSpec = record
+    Name: string;
+    ValueKind: TNodeValueKind;
+    Kind: TPinKind;
+    AnyType: Boolean;
+    class function Create(const AName: string; AValueKind: TNodeValueKind;
+      AKind: TPinKind = TPinKind.Data; AAnyType: Boolean = False): TDynamicPinSpec; static;
+  end;
 
   { Alignment }
 
@@ -184,6 +193,15 @@ implementation
 
 uses
   FMX.Types;
+
+class function TDynamicPinSpec.Create(const AName: string; AValueKind: TNodeValueKind;
+  AKind: TPinKind; AAnyType: Boolean): TDynamicPinSpec;
+begin
+  Result.Name := AName;
+  Result.ValueKind := AValueKind;
+  Result.Kind := AKind;
+  Result.AnyType := AAnyType;
+end;
 
 function MakeFloatValue(const AValue: double): TValue;
 begin

@@ -1,0 +1,73 @@
+﻿inherited FrameInspectorItemPoint: TFrameInspectorItemPoint
+  Size.Height = 76.000000000000000000
+  inherited LayoutControl: TLayout
+    Padding.Left = 4.000000000000000000
+    Padding.Top = 4.000000000000000000
+    Padding.Bottom = 4.000000000000000000
+    object LayoutX: TLayout
+      Align = Top
+      Size.Width = 126.000000000000000000
+      Size.Height = 32.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 0
+      object LabelX: TLabel
+        Align = Left
+        Size.Width = 18.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        Text = 'X'
+        TabOrder = 0
+      end
+      object SpinBoxX: TSpinBox
+        Align = Client
+        TabOrder = 1
+        Cursor = crIBeam
+        Min = -999999999.000000000000000000
+        Max = 999999999.000000000000000000
+        ValueType = Float
+        Increment = 0.050000000745058060
+        KeyboardType = NumbersAndPunctuation
+        PopupMenu = PopupMenu1
+        Size.Width = 108.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        OnChangeTracking = CoordinateChangeTracking
+      end
+    end
+    object LayoutY: TLayout
+      Align = Client
+      Margins.Top = 4.000000000000000000
+      Size.Width = 126.000000000000000000
+      Size.Height = 32.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 1
+      object LabelY: TLabel
+        Align = Left
+        Size.Width = 18.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        Text = 'Y'
+        TabOrder = 0
+      end
+      object SpinBoxY: TSpinBox
+        Align = Client
+        TabOrder = 1
+        Cursor = crIBeam
+        Min = -999999999.000000000000000000
+        Max = 999999999.000000000000000000
+        ValueType = Float
+        Increment = 0.050000000745058060
+        KeyboardType = NumbersAndPunctuation
+        PopupMenu = PopupMenu1
+        Size.Width = 108.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        OnChangeTracking = CoordinateChangeTracking
+      end
+    end
+  end
+  object PopupMenu1: TPopupMenu
+    Left = 152
+    Top = 8
+  end
+end

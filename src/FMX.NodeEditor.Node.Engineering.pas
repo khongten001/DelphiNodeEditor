@@ -3,7 +3,7 @@
 interface
 
 uses
-  System.Classes, System.SysUtils, System.Math, System.Rtti, System.UITypes,
+  System.Classes, System.SysUtils, System.Math, System.Rtti, System.UITypes, System.Types,
   FMX.Types, FMX.NodeEditor.Types, FMX.NodeEditor.Node,
   FMX.NodeEditor.Executor.Runtime, FMX.NodeEditor.Graph;
 
@@ -13,6 +13,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -24,6 +25,7 @@ type
     FFrom, FTo: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -34,6 +36,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -43,16 +46,27 @@ type
   private
     FValueOut: TNodePin;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
   end;
 
+  TPointConstNode = class(TExecutableNode)
+  private
+    FValueOut: TNodePin;
+  public
+    procedure RebindPins; override;
+    constructor Create; override;
+    procedure SetupPins; override;
+    procedure Execute(AContext: TNodeExecutionContext); override;
+  end;
   TColorConstNode = class(TExecutableNode)
   private
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -67,6 +81,7 @@ type
     FValueA: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -77,6 +92,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -87,6 +103,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -97,6 +114,7 @@ type
     FNamePin, FValuePin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -108,6 +126,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -118,6 +137,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -128,6 +148,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -138,6 +159,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -148,6 +170,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -158,6 +181,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -168,6 +192,7 @@ type
     FBasePin, FExpPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -178,6 +203,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -188,6 +214,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -198,6 +225,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -208,6 +236,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -218,6 +247,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -228,6 +258,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -238,6 +269,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -248,6 +280,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -258,6 +291,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -268,6 +302,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -278,6 +313,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -288,6 +324,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -298,6 +335,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -308,6 +346,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -318,6 +357,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -328,6 +368,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -338,6 +379,7 @@ type
     FA, FB, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -348,6 +390,7 @@ type
     FValuePin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -358,6 +401,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -368,6 +412,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -378,6 +423,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -388,6 +434,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -398,6 +445,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -408,6 +456,7 @@ type
     FAPin, FBPin, FResult: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -419,6 +468,7 @@ type
     FValueOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -429,6 +479,7 @@ type
     FIndexPin, FValuePin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -440,6 +491,7 @@ type
     FListOut: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -455,7 +507,7 @@ constructor TIntRandomNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'intrandom';
   HeaderColor := $FF008C5E;
   IconPath := 'M4 17V9H2V7h4v10zm18-2a2 2 0 0 1-2 2h-4v-2h4v-2h-2v-2h2V9h-4V7h4a2 2 0 0 1 2 2v1.5a1.5 1.5 0 0 1-1.5 1.5a1.5 1.5 0 0 1 1.5 1.5zm-8 0v2H8v-4a2 2 0 0 1 2-2h2V9H8V7h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2v2z';
@@ -492,7 +544,7 @@ constructor TIntConstNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'intconst';
   HeaderColor := $FF008C5E;
   IconPath := 'M4 17V9H2V7h4v10zm18-2a2 2 0 0 1-2 2h-4v-2h4v-2h-2v-2h2V9h-4V7h4a2 2 0 0 1 2 2v1.5a1.5 1.5 0 0 1-1.5 1.5a1.5 1.5 0 0 1 1.5 1.5zm-8 0v2H8v-4a2 2 0 0 1 2-2h2V9H8V7h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2v2z';
@@ -525,7 +577,7 @@ constructor TFloatRandomNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'floatrandom';
   HeaderColor := $FF008C5E;
   IconPath := 'M276.625 384v-36.938q52.688-48.375 80.25-78.937q25.313-27.938 34.875-44.813q9.75-16.875 9.75-33.187q0-17.25-11.813-27.563q-13.312-11.436-33.562-11.437q-27.75 0-63.75 20.063l-11.25-38.626q39.562-18.561 80.062-18.562q39.375 0 62.25 17.812q24.938 19.5 24.938 55.688q0 24.375-11.438 46.5q-11.437 22.125-40.687 54q-25.688 28.313-58.313 58.5h112.5V384zm-155.167 0V169.875L72.896 202.5L53.02 165.938l73.5-47.626h40.125V384zm117.209-41.667q-7.5-7.666-18.834-7.666q-11.166 0-18.833 7.5q-7.5 7.5-7.5 18.666q0 11.834 7.333 19.5q7.5 7.5 19.167 7.5q11.166 0 18.667-7.5q7.5-7.667 7.5-19.166q0-11.334-7.5-18.834';
@@ -548,7 +600,7 @@ constructor TFloatConstNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'floatconst';
   HeaderColor := $FF008C5E;
   IconPath := 'M276.625 384v-36.938q52.688-48.375 80.25-78.937q25.313-27.938 34.875-44.813q9.75-16.875 9.75-33.187q0-17.25-11.813-27.563q-13.312-11.436-33.562-11.437q-27.75 0-63.75 20.063l-11.25-38.626q39.562-18.561 80.062-18.562q39.375 0 62.25 17.812q24.938 19.5 24.938 55.688q0 24.375-11.438 46.5q-11.437 22.125-40.687 54q-25.688 28.313-58.313 58.5h112.5V384zm-155.167 0V169.875L72.896 202.5L53.02 165.938l73.5-47.626h40.125V384zm117.209-41.667q-7.5-7.666-18.834-7.666q-11.166 0-18.833 7.5q-7.5 7.5-7.5 18.666q0 11.834 7.333 19.5q7.5 7.5 19.167 7.5q11.166 0 18.667-7.5q7.5-7.667 7.5-19.166q0-11.334-7.5-18.834';
@@ -575,13 +627,46 @@ begin
   end;
 end;
 
+{ TPointConstNode }
+
+constructor TPointConstNode.Create;
+begin
+  inherited;
+  Width := 180;
+  Height := 0;
+  NodeType := 'pointconst';
+  HeaderColor := $FF197C89;
+  // Fluent My Location 24 Regular, converted with SVGToPathList.
+  IconPath := 'M12,2 C12.3797,2 12.6935,2.28215 12.7432,2.64823 L12.75,2.75 L12.7491,4.53771 C16.2928,4.88757 19.1124,7.70719 19.4632,11.2525 L19.5,11.25 L21.25,11.25 C21.6642,11.25 22,11.5858 22,12 C22,12.3797 21.7178,12.6935 21.3518,12.7432 L21.25,12.75 L19.4617,12.749 C19.1124,16.2928 16.2928,19.1124 12.7475,19.4632 L12.75,19.5 L12.75,21.25 C12.75,21.6642 12.4142,22 12,22 C11.6203,22 11.3065,21.7178 11.2568,21.3518 L11.25,21.25 L11.251,19.4617 C7.70719,19.1124 4.88757,16.2928 4.53678,12.7475 L4.5,12.75 L2.75,12.75 C2.33579,12.75 2,12.4142 2,12 C2,11.6203 2.28215,11.3065 2.64823,11.2568 L2.75,11.25 L4.53771,11.2509 C4.88757,7.70719 7.70719,4.88757 11.2525,4.53678 L11.25,4.5 L11.25,2.75 C11.25,2.33579 11.5858,2 12,2 Z M12,6 C8.68629,6 6,8.68629 6,12 C6,15.3137 8.68629,18 12,18 C15.3137,18 18,15.3137 18,12 C18,8.68629 15.3137,6 12,6 Z M12,8 C14.2091,8 16,9.79086 16,12 C16,14.2091 14.2091,16 12,16 C9.79086,16 8,14.2091 8,12 C8,9.79086 9.79086,8 12,8 Z';
+end;
+
+procedure TPointConstNode.SetupPins;
+begin
+  ClearPins;
+  FValueOut := AddOutputPin('Value', TNodeValueKind.Point, False, TPinKind.Data);
+  FValueOut.AllowMultipleConnections := True;
+  if FindValue('Value') = nil then
+  begin
+    var V := AddValue('Value', TNodeValueKind.Point);
+    V.PointValue := TPointF.Zero;
+  end;
+end;
+
+procedure TPointConstNode.Execute(AContext: TNodeExecutionContext);
+begin
+  var V := FindValue('Value');
+  if V <> nil then
+    AContext.SetOutputValue(FValueOut, MakePointValue(V.PointValue))
+  else
+    AContext.SetOutputValue(FValueOut, MakePointValue(TPointF.Zero));
+end;
 { TColorConstNode }
 
 constructor TColorConstNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'colorconst';
   HeaderColor := $FFA73E84;
   IconPath := 'm441 336.2l-.06-.05c-9.93-9.18-22.78-11.34-32.16-12.92l-.69-.12c-9.05-1.49-10.48-2.5-14.58-6.17c-2.44-2.17-5.35-5.65-5.35-9.94s2.91-7.77 5.34-9.94l30.28-26.87c25.92-22.91 40.2-53.66 40.2-86.59s-14.25-63.68-40.2-86.6c-35.89-31.59-85-49-138.37-49C223.72 48 162 71.37 116 112.11c-43.87 38.77-68 90.71-68 146.24s24.16 107.47 68 146.23c21.75 19.24 47.49 34.18 76.52 44.42a266.2 266.2 0 0 0 86.87 15h1.81c61 0 119.09-20.57 159.39-56.4c9.7-8.56 15.15-20.83 15.34-34.56c.21-14.17-5.37-27.95-14.93-36.84M112 208a32 32 0 1 1 32 32a32 32 0 0 1-32-32m40 135a32 32 0 1 1 32-32a32 32 0 0 1-32 32m40-199a32 32 0 1 1 32 32a32 32 0 0 1-32-32m64 271a48 48 0 1 1 48-48a48 48 0 0 1-48 48m72-239a32 32 0 1 1 32-32a32 32 0 0 1-32 32';
@@ -614,7 +699,7 @@ constructor TColorRGBAConstNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 180;
+  Height := 0;
   NodeType := 'colorrgbaconst';
   HeaderColor := $FFA73E84;
   IconPath := 'm441 336.2l-.06-.05c-9.93-9.18-22.78-11.34-32.16-12.92l-.69-.12c-9.05-1.49-10.48-2.5-14.58-6.17c-2.44-2.17-5.35-5.65-5.35-9.94s2.91-7.77 5.34-9.94l30.28-26.87c25.92-22.91 40.2-53.66 40.2-86.59s-14.25-63.68-40.2-86.6c-35.89-31.59-85-49-138.37-49C223.72 48 162 71.37 116 112.11c-43.87 38.77-68 90.71-68 146.24s24.16 107.47 68 146.23c21.75 19.24 47.49 34.18 76.52 44.42a266.2 266.2 0 0 0 86.87 15h1.81c61 0 119.09-20.57 159.39-56.4c9.7-8.56 15.15-20.83 15.34-34.56c.21-14.17-5.37-27.95-14.93-36.84M112 208a32 32 0 1 1 32 32a32 32 0 0 1-32-32m40 135a32 32 0 1 1 32-32a32 32 0 0 1-32 32m40-199a32 32 0 1 1 32 32a32 32 0 0 1-32-32m64 271a48 48 0 1 1 48-48a48 48 0 0 1-48 48m72-239a32 32 0 1 1 32-32a32 32 0 0 1-32 32';
@@ -679,7 +764,7 @@ constructor TBoolConstNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   NodeType := 'boolconst';
   HeaderColor := $FF760E0E;
   IconPath := 'M4 12.25a4 4 0 1 1 8 0a4 4 0 0 1-8 0m4-2.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5 M12 12.25a4 4 0 1 1 8 0a4 4 0 0 1-8 0';
@@ -712,7 +797,7 @@ constructor TStringConstNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 110;
+  Height := 0;
   NodeType := 'stringconst';
   HeaderColor := $FF8C4300;
   IconPath := 'M6 11a2 2 0 0 1 2 2v4H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zm-2 2v2h2v-2zm16 0v2h2v2h-2a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h2v2zm-8-6v4h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V7zm0 8h2v-2h-2z';
@@ -745,7 +830,7 @@ constructor TSetVariableNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 130;
+  Height := 0;
   NodeType := 'setvar';
   HeaderColor := $FF5E28C1;
   IconPath := 'M26 28h-4v-2h4V6h-4V4h4a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2m-6-17h-2l-2 3.897L14 11h-2l2.905 5L12 21h2l2-3.799L18 21h2l-2.902-5zM10 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4v2H6v20h4z';
@@ -780,7 +865,7 @@ constructor TGetVariableNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 130;
+  Height := 0;
   NodeType := 'getvar';
   HeaderColor := $FF5E28C1;
   IconPath := 'M26 28h-4v-2h4V6h-4V4h4a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2m-6-17h-2l-2 3.897L14 11h-2l2.905 5L12 21h2l2-3.799L18 21h2l-2.902-5zM10 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4v2H6v20h4z';
@@ -813,7 +898,7 @@ constructor TAddExecNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'addexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M12 4a1 1 0 0 0-1 1v6H5a1 1 0 1 0 0 2h6v6a1 1 0 1 0 2 0v-6h6a1 1 0 1 0 0-2h-6V5a1 1 0 0 0-1-1';
@@ -855,7 +940,7 @@ constructor TSubExecNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'subexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M4 12a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1';
@@ -897,7 +982,7 @@ constructor TMulExecNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'mulexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M12.74 27.25L16.58 19.97L25.12 19.97L18.16 32.84L25.46 46.39L16.87 46.39L12.72 38.57L8.64 46.39L0 46.39L7.32 32.84L0.39 19.97L9.03 19.97L12.74 27.25ZM38.33 34.86L42.72 19.97L51.54 19.97L40.77 50.81L40.31 51.93Q38.01 57.06 32.20 57.06Q30.59 57.06 28.81 56.57L28.81 50.68L29.88 50.68Q31.62 50.68 32.53 50.18Q33.45 49.68 33.89 48.39L34.55 46.63L25.37 19.97L34.16 19.97L38.33 34.86Z';
@@ -939,7 +1024,7 @@ constructor TDivExecNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'divexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M14 7a2 2 0 1 1-4 0a2 2 0 0 1 4 0M3 12a1 1 0 0 1 1-1h16a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1m9 7a2 2 0 1 0 0-4a2 2 0 0 0 0 4';
@@ -983,7 +1068,7 @@ constructor TModExecNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'modexec';
   HeaderColor := $FF342C8F;
   IconPath :=
@@ -1027,7 +1112,7 @@ constructor TPowExecNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 140;
+  Height := 0;
   NodeType := 'powexec';
   HeaderColor := $FF342C8F;
   IconPath := 'm15.38 3l2.39 5.75c-.22.93-.5 1.57-.77 1.95c-.33.48-.56.55-.81.55v1.5c.75 0 1.55-.4 2.05-1.19C19.87 8.94 22 3 22 3h-1.62l-1.69 4.05L17 3zM3.42 8.59L2 10l4.79 4.79L2 19.59L3.41 21l4.8-4.79L13 21l1.41-1.41l-4.79-4.8L14.41 10L13 8.59l-4.79 4.79l-4.8-4.79z';
@@ -1071,7 +1156,7 @@ constructor TNegativeExecNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 140;
+  Height := 0;
   NodeType := 'negative';
   HeaderColor := $FF342C8F;
   IconPath := 'M11 7.998H8v3a1 1 0 0 1-2 0v-3H3a1 1 0 1 1 0-2h3v-3a1 1 0 1 1 2 0v3h3a1 1 0 0 1 0 2m10 10h-6a1 1 0 0 1 0-2h6a1 1 0 0 1 0 2M17.793 4.707L4.707 17.793a1 1 0 0 0 0 1.414l.086.086a1 1 0 0 0 1.414 0L19.293 6.207a1 1 0 0 0 0-1.414l-.086-.086a1 1 0 0 0-1.414 0';
@@ -1105,7 +1190,7 @@ constructor TSinExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'sinexec';
   HeaderColor := $FF955900;
   IconPath := 'M4 7a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2v2H2v2h4a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2H4V9h4V7zm10 0v2h-1v6h1v2h-4v-2h1V9h-1V7zm2 0v10h2v-5l2 5h2V7h-2v5l-2-5z';
@@ -1139,7 +1224,7 @@ constructor TCosExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'cosexec';
   HeaderColor := $FF955900;
   IconPath := 'M4 7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-1H6v1H4V9h2v1h2V9a2 2 0 0 0-2-2zm7 0a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm0 2h2v6h-2zm7-2a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2v2h-4v2h4a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-2V9h4V7z';
@@ -1173,7 +1258,7 @@ constructor TTanExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'tanexec';
   HeaderColor := $FF955900;
   IconPath := 'M2 7v2h2v8h2V9h2V7zm9 0a2 2 0 0 0-2 2v8h2v-4h2v4h2V9a2 2 0 0 0-2-2zm0 2h2v2h-2zm5-2v10h2v-5l2 5h2V7h-2v5l-2-5z';
@@ -1207,7 +1292,7 @@ constructor TSqrtExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'sqrtexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M11.76 16.83L14.59 14l-2.83-2.83l1.41-1.41L16 12.59l2.83-2.83l1.41 1.41L17.41 14l2.83 2.83l-1.41 1.41L16 15.41l-2.83 2.83zM2 11h3l2.29 5.4L10 6h12v2H11.55L8.68 19H6.22l-2.54-6H2z';
@@ -1242,7 +1327,7 @@ constructor TAbsExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'absexec';
   HeaderColor := $FF342C8F;
   IconPath :=
@@ -1277,7 +1362,7 @@ constructor TLogExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'logexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M18 7c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2v-4h-2v4h-2V9h4V7zM2 7v10h6v-2H4V7zm9 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm0 2h2v6h-2z';
@@ -1312,7 +1397,7 @@ constructor TLnExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'lnexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M18 7c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2v-4h-2v4h-2V9h4V7zM2 7v10h6v-2H4V7zm9 0c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h2c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm0 2h2v6h-2z';
@@ -1347,7 +1432,7 @@ constructor TFloorExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'floorexec';
   HeaderColor := $FF342C8F;
   IconPath := 'M6.5 20v-3.5q0-.425.288-.712T7.5 15.5H11V12q0-.425.288-.712T12 11h3.5V7.5q0-.425.288-.712T16.5 6.5H20V4q0-.425.288-.712T21 3t.713.288T22 4v3.5q0 .425-.288.713T21 8.5h-3.5V12q0 .425-.288.713T16.5 13H13v3.5q0 .425-.288.713T12 17.5H8.5V21q0 .425-.288.713T7.5 22H4q-.425 0-.712-.288T3 21t.288-.712T4 20z';
@@ -1381,7 +1466,7 @@ constructor TCeilExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'ceilexec';
   HeaderColor := $FF342C8F;
   IconPath :=
@@ -1416,7 +1501,7 @@ constructor TRoundExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'roundexec';
   HeaderColor := $FF342C8F;
   IconPath :=
@@ -1451,7 +1536,7 @@ constructor TGreaterNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'greater';
   HeaderColor := $FFB9075C;
   IconPath := 'M98.9 114.6c-7.4 16-.4 35.1 15.6 42.5L467.6 320l-353 163c-16 7.4-23.1 26.4-15.6 42.5s26.4 23 42.5 15.6l416-192c11.3-5.2 18.6-16.6 18.6-29.1s-7.3-23.8-18.6-29.1L141.4 99c-16-7.4-35.1-.4-42.5 15.6';
@@ -1493,7 +1578,7 @@ constructor TGreaterOrEqualNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'greaterorequal';
   HeaderColor := $FFB9075C;
   IconPath := 'M117.9 158.4c-16.8-5.6-25.8-23.8-20.2-40.5s23.7-25.8 40.4-20.3l384 128C535.2 230 544 242.2 544 256s-8.8 26-21.9 30.4l-384 128c-16.8 5.6-34.9-3.5-40.5-20.2s3.5-34.9 20.2-40.5l293-97.7zM512 480c17.7 0 32 14.3 32 32s-14.3 32-32 32H128c-17.7 0-32-14.3-32-32s14.3-32 32-32z';
@@ -1535,7 +1620,7 @@ constructor TLessOrEqualNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'lessorequal';
   HeaderColor := $FFB9075C;
   IconPath := 'M522.1 158.4c16.8-5.6 25.8-23.7 20.2-40.5s-23.7-25.8-40.5-20.2l-384 128C104.8 230 96 242.2 96 256s8.8 26 21.9 30.4l384 128c16.8 5.6 34.9-3.5 40.5-20.2s-3.5-34.9-20.2-40.5l-293-97.7zM128 480c-17.7 0-32 14.3-32 32s14.3 32 32 32h384c17.7 0 32-14.3 32-32s-14.3-32-32-32z';
@@ -1577,7 +1662,7 @@ constructor TLessNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'less';
   HeaderColor := $FFB9075C;
   IconPath := 'M541.1 114.6c7.4 16 .4 35.1-15.6 42.5L172.4 320l353 163c16 7.4 23 26.4 15.6 42.5s-26.4 23-42.5 15.6l-416-192C71.3 343.8 64 332.5 64 320s7.3-23.8 18.6-29l416-192c16-7.4 35.1-.4 42.5 15.6';
@@ -1619,7 +1704,7 @@ constructor TEqualNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'equal';
   HeaderColor := $FFB9075C;
   IconPath := 'M128 192c-17.7 0-32 14.3-32 32s14.3 32 32 32h384c17.7 0 32-14.3 32-32s-14.3-32-32-32zm0 192c-17.7 0-32 14.3-32 32s14.3 32 32 32h384c17.7 0 32-14.3 32-32s-14.3-32-32-32z';
@@ -1664,7 +1749,7 @@ constructor TNotEqualNode.Create;
 begin
   inherited;
   Width := 190;
-  Height := 140;
+  Height := 0;
   NodeType := 'notequal';
   HeaderColor := $FFB9075C;
   IconPath := 'M474.6 145.8c9.8-14.7 5.8-34.6-8.9-44.4s-34.6-5.8-44.4 8.9L366.9 192H128c-17.7 0-32 14.3-32 32s14.3 32 32 32h196.2l-85.3 128H128c-17.7 0-32 14.3-32 32s14.3 32 32 32h68.2l-30.8 46.2c-9.8 14.7-5.8 34.6 8.9 44.4s34.6 5.8 44.4-8.9l54.4-81.7H512c17.7 0 32-14.3 32-32s-14.3-32-32-32H315.8l85.3-128H512c17.7 0 32-14.3 32-32s-14.3-32-32-32h-68.2z';
@@ -1709,7 +1794,7 @@ constructor TIsPrimeFlagNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 130;
+  Height := 0;
   NodeType := 'isprimeflag';
   HeaderColor := $FF4F3B73;
   IconPath := 'M21 7.25h-3l.77-3.07a.75.75 0 0 0-1.46-.36l-.86 3.43H10l.77-3.07a.75.75 0 0 0-1.46-.36l-.9 3.43H5a.75.75 0 0 0 0 1.5h3l-1.63 6.5H3a.75.75 0 0 0 0 1.5h3l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H14l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H19a.75.75 0 0 0 0-1.5h-3l1.63-6.5H21a.75.75 0 0 0 0-1.5m-5 1.5l-1.63 6.5H8l1.63-6.5Z';
@@ -1747,7 +1832,7 @@ constructor TSetPrimeFlagNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 140;
+  Height := 0;
   NodeType := 'setprimeflag';
   HeaderColor := $FF4F3B73;
   IconPath := 'M21 7.25h-3l.77-3.07a.75.75 0 0 0-1.46-.36l-.86 3.43H10l.77-3.07a.75.75 0 0 0-1.46-.36l-.9 3.43H5a.75.75 0 0 0 0 1.5h3l-1.63 6.5H3a.75.75 0 0 0 0 1.5h3l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H14l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H19a.75.75 0 0 0 0-1.5h-3l1.63-6.5H21a.75.75 0 0 0 0-1.5m-5 1.5l-1.63 6.5H8l1.63-6.5Z';
@@ -1791,7 +1876,7 @@ constructor TCollectPrimeNode.Create;
 begin
   inherited;
   Width := 230;
-  Height := 140;
+  Height := 0;
   NodeType := 'collectprime';
   HeaderColor := $FF4F3B73;
   IconPath := 'M21 7.25h-3l.77-3.07a.75.75 0 0 0-1.46-.36l-.86 3.43H10l.77-3.07a.75.75 0 0 0-1.46-.36l-.9 3.43H5a.75.75 0 0 0 0 1.5h3l-1.63 6.5H3a.75.75 0 0 0 0 1.5h3l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H14l-.77 3.07a.75.75 0 0 0 1.46.36l.86-3.43H19a.75.75 0 0 0 0-1.5h-3l1.63-6.5H21a.75.75 0 0 0 0-1.5m-5 1.5l-1.63 6.5H8l1.63-6.5Z';
@@ -1830,7 +1915,7 @@ constructor TNotExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolnot';
   HeaderColor := $FFB9075C;
   IconPath := 'M105 111.3v289.4L365.5 256ZM16 247v18h71v-18zm400-14c-12.8 0-23 10.2-23 23s10.2 23 23 23s23-10.2 23-23s-10.2-23-23-23m40 14c.6 2.9 1 5.9 1 9s-.4 6.1-1 9h40v-18z';
@@ -1865,7 +1950,7 @@ constructor TAndExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'booland';
   HeaderColor := $FFB9075C;
   IconPath := 'M105 105v302h151c148 0 148-302 0-302zm-89 46v18h71v-18zm368.8 96q.3 9 0 18H496v-18zM16 343v18h71v-18z';
@@ -1909,7 +1994,7 @@ constructor TNotAndExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolnand';
   HeaderColor := $FFB9075C;
   IconPath := 'M105 105v302h151c148 0 148-302 0-302zm-89 46v18h71v-18zm400 82c-12.8 0-23 10.2-23 23s10.2 23 23 23s23-10.2 23-23s-10.2-23-23-23m40 14c.6 2.9 1 5.9 1 9s-.4 6.1-1 9h40v-18zM16 343v18h71v-18z';
@@ -1956,7 +2041,7 @@ constructor TOrExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolor';
   HeaderColor := $FFB9075C;
   IconPath := 'M116.6 407c40-45.9 60.4-98.4 60.4-151s-20.4-105.1-60.4-151H192c34.1 0 81.9 34 119.3 71.4c18.7 18.6 35.1 37.9 46.6 53.3c5.8 7.6 10.4 14.4 13.4 19.4c1.4 2.5 2.5 4.7 3.2 6.1c.1.4.2.5.2.8s-.1.5-.2.9c-.6 1.4-1.7 3.5-3.2 6c-3 5.1-7.5 11.8-13.2 19.5c-11.3 15.4-27.5 34.6-46.1 53.2C274.8 373 227.1 407 192 407zM16 361v-18h122.2q-4.5 9.15-9.9 18zm374.5-96c.2-.3.4-.7.5-1c1.1-2.4 2-4.4 2-8s-1-5.6-2-8c-.1-.3-.3-.7-.5-1H496v18zM16 169v-18h112.3q5.4 8.85 9.9 18z';
@@ -2000,7 +2085,7 @@ constructor TNotOrExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolnor';
   HeaderColor := $FFB9075C;
   IconPath := 'M116.6 105c40 45.9 60.4 98.4 60.4 151s-20.4 105.1-60.4 151H192c34.1 0 81.9-34 119.3-71.4c18.7-18.6 35.1-37.9 46.6-53.3c5.8-7.6 10.4-14.4 13.4-19.4c1.4-2.5 2.5-4.7 3.2-6.1c.1-.4.2-.5.2-.8s-.1-.5-.2-.9c-.6-1.4-1.7-3.5-3.2-6c-3-5.1-7.5-11.8-13.2-19.5c-11.3-15.4-27.5-34.6-46.1-53.2C274.8 139 227.1 105 192 105zM16 151v18h122.2q-4.5-9.15-9.9-18zm400 82c-12.8 0-23 10.2-23 23s10.2 23 23 23s23-10.2 23-23s-10.2-23-23-23m40 14c.6 2.9 1 5.9 1 9s-.4 6.1-1 9h40v-18zM16 343v18h112.3q5.4-8.85 9.9-18z';
@@ -2047,7 +2132,7 @@ constructor TXOrExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolxor';
   HeaderColor := $FFB9075C;
   IconPath := 'M53.86 89.17L42.14 102.8c17.99 15.4 32.89 31.6 44.81 48.2H16v18h82.58C114.9 197.3 123 226.7 123 256s-8.1 58.7-24.42 87H16v18h70.95c-11.92 16.6-26.82 32.8-44.81 48.2l11.72 13.6c22.59-19.4 40.85-40.1 54.74-61.8h19.7q5.4-8.85 9.9-18H119c14.6-28.2 22-57.5 22-87s-7.4-58.8-22-87h19.2q-4.5-9.15-9.9-18h-19.7c-13.88-21.7-32.15-42.5-54.74-61.83M116.6 105c40 45.9 60.4 98.4 60.4 151s-20.4 105.1-60.4 151H192c34.1 0 81.9-34 119.3-71.4c18.7-18.6 35.1-37.9 46.6-53.3c5.8-7.6 10.4-14.4 13.4-19.4c1.4-2.5 2.5-4.7 3.2-6.1c.1-.4.2-.5.2-.8s-.1-.5-.2-.9c-.6-1.4-1.7-3.5-3.2-6c-3-5.1-7.5-11.8-13.2-19.5c-11.3-15.4-27.5-34.6-46.1-53.2C274.8 139 227.1 105 192 105zm273.9 142c.2.3.4.7.5 1c1.1 2.4 2 4.4 2 8s-1 5.6-2 8c-.1.3-.3.7-.5 1H496v-18z';
@@ -2091,7 +2176,7 @@ constructor TXNotOrExecNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 130;
+  Height := 0;
   NodeType := 'boolxnor';
   HeaderColor := $FFB9075C;
   IconPath :=
@@ -2146,6 +2231,8 @@ begin
     'Boolean constant node', 'bool,constant,logic', '', TBoolConstNode, TAlphaColors.Null);
   ARegistry.RegisterNodeEx('stringconst', 'String Constant', 'Variable',
     'String constant node', 'string,text,constant', '', TStringConstNode, TAlphaColors.Null);
+  ARegistry.RegisterNodeEx('pointconst', 'Point Constant', 'Variable',
+    'Point (X, Y) constant node', 'point,position,coordinates,vector,constant', '', TPointConstNode, TAlphaColors.Null);
   ARegistry.RegisterNodeEx('colorconst', 'Color Constant', 'Variable',
     'Color constant node', 'color,constant', '', TColorConstNode, TAlphaColors.Null);
   ARegistry.RegisterNodeEx('colorrgbaconst', 'Color RGBA Constant', 'Variable',
@@ -2232,6 +2319,330 @@ begin
     'Write prime_i variable', 'prime,sieve,set', '', TSetPrimeFlagNode, TAlphaColors.Null);
   ARegistry.RegisterNodeEx('collectprime', 'Collect Prime', 'Engineering',
     'Append prime to list', 'prime,sieve,collect', '', TCollectPrimeNode, TAlphaColors.Null);
+end;
+
+
+procedure TIntRandomNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+  FFrom := FindPinBySignature('From', TPinDirection.Input, TPinKind.Data);
+  FTo := FindPinBySignature('To', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TIntConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TFloatRandomNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TFloatConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TPointConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TColorConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TColorRGBAConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+  FValueR := FindPinBySignature('Red', TPinDirection.Input, TPinKind.Data);
+  FValueG := FindPinBySignature('Green', TPinDirection.Input, TPinKind.Data);
+  FValueB := FindPinBySignature('Blue', TPinDirection.Input, TPinKind.Data);
+  FValueA := FindPinBySignature('Alpha', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TBoolConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TStringConstNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSetVariableNode.RebindPins;
+begin
+  inherited;
+  FNamePin := FindPinBySignature('Name', TPinDirection.Input, TPinKind.Data);
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TGetVariableNode.RebindPins;
+begin
+  inherited;
+  FNamePin := FindPinBySignature('Name', TPinDirection.Input, TPinKind.Data);
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TAddExecNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSubExecNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TMulExecNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TDivExecNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TModExecNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TPowExecNode.RebindPins;
+begin
+  inherited;
+  FBasePin := FindPinBySignature('Base', TPinDirection.Input, TPinKind.Data);
+  FExpPin := FindPinBySignature('Exponent', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TNegativeExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('-Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSinExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Radians', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TCosExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Radians', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TTanExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Radians', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSqrtExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TAbsExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TLogExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TLnExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TFloorExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TCeilExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TRoundExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TGreaterNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TGreaterOrEqualNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TLessOrEqualNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TLessNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TEqualNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TNotEqualNode.RebindPins;
+begin
+  inherited;
+  FA := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FB := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TIsPrimeFlagNode.RebindPins;
+begin
+  inherited;
+  FIndexPin := FindPinBySignature('Index', TPinDirection.Input, TPinKind.Data);
+  FValueOut := FindPinBySignature('IsPrime', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSetPrimeFlagNode.RebindPins;
+begin
+  inherited;
+  FIndexPin := FindPinBySignature('Index', TPinDirection.Input, TPinKind.Data);
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TCollectPrimeNode.RebindPins;
+begin
+  inherited;
+  FPrimePin := FindPinBySignature('Prime', TPinDirection.Input, TPinKind.Data);
+  FListOut := FindPinBySignature('List', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TNotExecNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TAndExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TNotAndExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TOrExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TNotOrExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TXOrExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TXNotOrExecNode.RebindPins;
+begin
+  inherited;
+  FAPin := FindPinBySignature('A', TPinDirection.Input, TPinKind.Data);
+  FBPin := FindPinBySignature('B', TPinDirection.Input, TPinKind.Data);
+  FResult := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
 end;
 
 initialization

@@ -1,4 +1,4 @@
-inherited FrameInspectorItemText: TFrameInspectorItemText
+﻿inherited FrameInspectorItemText: TFrameInspectorItemText
   inherited LayoutDesc: TLayout
     inherited PathLabelIcon: TPathLabel
       Data.Path = {
@@ -30,7 +30,6 @@ inherited FrameInspectorItemText: TFrameInspectorItemText
     Padding.Top = 4.000000000000000000
     Padding.Bottom = 4.000000000000000000
     object EditValue: TEdit
-      Touch.InteractiveGestures = [LongTap, DoubleTap]
       Align = Client
       TabOrder = 0
       Size.Width = 126.000000000000000000

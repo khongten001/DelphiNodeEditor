@@ -13,6 +13,7 @@ type
   private
     FValueOut: TNodePin;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure AutoLayoutPins; override;
@@ -26,6 +27,7 @@ type
   protected
     FExecutedValue: IBitmapNodeObject;
   public
+    procedure RebindPins; override;
     procedure AutoLayoutPins; override;
     procedure SetupPins; override;
     constructor Create; override;
@@ -38,6 +40,7 @@ type
     FValuePin: TNodePin;
     FFileName: TNodePin;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -53,6 +56,7 @@ type
     procedure CreateFilter; virtual;
     procedure SetNodeType(const Value: string); override;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     destructor Destroy; override;
@@ -101,7 +105,7 @@ begin
   inherited;
   FResult := nil;
   Width := 280;
-  Height := 160;
+  Height := 0;
   NodeType := '';
   HeaderColor := $FF3E6492;
   IconPath := 'M12 2.75a5.25 5.25 0 1 0 0 10.5a5.25 5.25 0 0 0 0-10.5M5.25 8a6.75 6.75 0 1 1 13.274 1.738A6.752 6.752 0 1 1 12 21.438a6.75 6.75 0 1 1-6.524-11.7A6.8 6.8 0 0 1 5.25 8m.77 3.136A5.252 5.252 0 0 0 8 21.25a5.25 5.25 0 0 0 5.079-6.586a6.75 6.75 0 0 1-7.058-3.529m8.504 3.126c.148.555.226 1.138.226 1.738a6.72 6.72 0 0 1-1.625 4.393a5.25 5.25 0 1 0 4.855-9.258a6.78 6.78 0 0 1-3.456 3.127';
@@ -428,7 +432,8 @@ constructor TBitmapValueNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 250;
+  MinHeight := 250;
+  Height := 0;
   HeaderColor := $FF843482;
   NodeType := 'bitmapvalue';
   IconPath := 'M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm0-2h14V5H5zm1-2h12l-3.75-5l-3 4L9 13zm-1 2V5zm4.563-9.437Q10 9.125 10 8.5t-.437-1.062T8.5 7t-1.062.438T7 8.5t.438 1.063T8.5 10t1.063-.437';
@@ -508,7 +513,8 @@ constructor TBitmapPrintNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 275;
+  MinHeight := 275;
+  Height := 0;
   HeaderColor := $FF843482;
   NodeType := 'bitmapprint';
   IconPath := 'M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm0-2h14V5H5zm1-2h12l-3.75-5l-3 4L9 13zm-1 2V5zm4.563-9.437Q10 9.125 10 8.5t-.437-1.062T8.5 7t-1.062.438T7 8.5t.438 1.063T8.5 10t1.063-.437';
@@ -555,7 +561,7 @@ constructor TBitmapSaveToFileNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 120;
+  Height := 0;
   HeaderColor := $FF843482;
   NodeType := 'bitmapsavefile';
   IconPath := 'M3 5.75A2.75 2.75 0 0 1 5.75 3h9.965a3.25 3.25 0 0 1 2.298.952l2.035 2.035c.61.61.952 1.437.952 2.299v9.964A2.75 2.75 0 0 1 18.25 21H5.75A2.75 2.75 0 0 1 3 18.25zM5.75 4.5c-.69 0-1.25.56-1.25 1.25v12.5c0 .69.56 1.25 1.25 1.25H6v-5.25A2.25 2.25 0 0 1 8.25 12h7.5A2.25 2.25 0 0 1 18 14.25v5.25h.25c.69 0 1.25-.56 1.25-1.25V8.286c0-.465-.184-.91-.513-1.238l-2.035-2.035a1.75 1.75 0 0 0-.952-.49V7.25a2.25 2.25 0 0 1-2.25 2.25h-4.5A2.25 2.25 0 0 1 7 7.25V4.5zm10.75 15v-5.25a.75.75 0 0 0-.75-.75h-7.5a.75.75 0 0 0-.75.75v5.25zm-8-15v2.75c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75V4.5z';
@@ -587,6 +593,32 @@ begin
     var V := AddValue('filename', TNodeValueKind.string);
     V.StringValue := '';
   end;
+end;
+
+procedure TBitmapFilterNode.RebindPins;
+begin
+  inherited;
+  FValueIn := FindPinBySignature('Original', TPinDirection.Input, TPinKind.Data);
+  FValueOut := FindPinBySignature('Result', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TBitmapValueNode.RebindPins;
+begin
+  inherited;
+  FValueOut := FindPinBySignature('Value', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TBitmapPrintNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TBitmapSaveToFileNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FFileName := FindPinBySignature('FileName', TPinDirection.Input, TPinKind.Data);
 end;
 
 end.

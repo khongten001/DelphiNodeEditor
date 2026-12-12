@@ -15,6 +15,7 @@ type
     FTrueExecPin, FFalseExecPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -25,6 +26,7 @@ type
     FValuePin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -36,6 +38,7 @@ type
   protected
     FExecutedValue: Boolean;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -48,6 +51,7 @@ type
   protected
     FExecutedValue: TAlphaColor;
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -61,6 +65,7 @@ type
     FIndexPin, FFirstIterationPin, FLastIterationPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -73,6 +78,7 @@ type
     FIndexPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -83,6 +89,7 @@ type
     FSteps: array of TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -135,6 +142,7 @@ type
     FDefaultExecPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -147,6 +155,7 @@ type
     FDoneExecPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -157,6 +166,7 @@ type
     FTriggerExecPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Trigger(AContext: TNodeExecutionContext = nil);
@@ -169,6 +179,7 @@ type
     FDataPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -181,6 +192,7 @@ type
     FTriggeredExecPin: TNodePin;
   protected
   public
+    procedure RebindPins; override;
     procedure SetupPins; override;
     constructor Create; override;
     procedure Execute(AContext: TNodeExecutionContext); override;
@@ -283,7 +295,7 @@ begin
   inherited;
   Width := 200;
   MinWidth := 200;
-  Height := 120;
+  Height := 0;
   NodeType := 'branch';
   HeaderColor := $FFC04000;
   IconPath := 'M416 160a64 64 0 1 0-96.27 55.24c-2.29 29.08-20.08 37-75 48.42c-17.76 3.68-35.93 7.45-52.71 13.93v-126.2a64 64 0 1 0-64 0v209.22a64 64 0 1 0 64.42.24c2.39-18 16-24.33 65.26-34.52c27.43-5.67 55.78-11.54 79.78-26.95c29-18.58 44.53-46.78 46.36-83.89A64 64 0 0 0 416 160M160 64a32 32 0 1 1-32 32a32 32 0 0 1 32-32m0 384a32 32 0 1 1 32-32a32 32 0 0 1-32 32m192-256a32 32 0 1 1 32-32a32 32 0 0 1-32 32';
@@ -318,7 +330,7 @@ constructor TLoopNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 160;
+  Height := 0;
   HeaderColor := $FFFF9C08;
   NodeType := 'loop';
   IconPath := 'M15.271 10v9.988H20V22h-6.999V10zM23 25h3.752A6.95 6.95 0 0 1 21 28H11c-3.9 0-7-3.1-7-7v-8H2v8c0 5 4 9 9 9h10a8.95 8.95 0 0 0 7-3.352V30h2v-7h-7zM21 2H11a8.95 8.95 0 0 0-7 3.352V2H2v7h7V7H5.248A6.95 6.95 0 0 1 11 4h10c3.9 0 7 3.1 7 7v8h2v-8c0-5-4-9-9-9';
@@ -344,7 +356,7 @@ begin
   var Iter: Int64 := 0;
   while True do
   begin
-    CheckThreadStopped;
+    AContext.IncStep;
 
     if not NodeValueToBoolDef(AContext.GetInputValue(FConditionPin), False) then
       Break;
@@ -376,7 +388,7 @@ constructor TForLoopNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 150;
+  Height := 0;
   HeaderColor := $FFFF9C08;
   NodeType := 'forloop';
   IconPath := 'M23 23h7v7h-2v-3.352A8.95 8.95 0 0 1 21 30H11c-5 0-9-4-9-9v-8h2v8c0 3.9 3.1 7 7 7h10a6.95 6.95 0 0 0 5.752-3H23zM21 2H11a8.95 8.95 0 0 0-7 3.352V2H2v7h7V7H5.248A6.95 6.95 0 0 1 11 4h10c3.9 0 7 3.1 7 7v8h2v-8c0-5-4-9-9-9m-.279 10.012V10H13v12h2.27v-5.073h4.746v-2.012H15.27v-2.903z';
@@ -409,7 +421,7 @@ begin
   var I := StartVal;
   while (((StepVal > 0) and (I <= EndVal)) or ((StepVal < 0) and (I >= EndVal))) do
   begin
-    CheckThreadStopped;
+    AContext.IncStep;
 
     AContext.SetVariable('last_for_index_' + Self.Id, MakeIntValue(I));
     AContext.SetVariable('last_for_index', MakeIntValue(I));
@@ -436,7 +448,7 @@ constructor TSequenceNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 140;
+  Height := 0;
   HeaderColor := $FF2A5DAA;
   NodeType := 'sequence';
   IconPath := 'M2 4h8v6H7v10H5V10H2zm12 0h8v6h-3v10h-2V10h-3zm-1.364 8.086L16.385 16l-3.75 3.914l-1.444-1.384L12.657 17H8v-2h4.657l-1.466-1.53z';
@@ -451,7 +463,10 @@ end;
 
 procedure TSequenceNode.AddStep;
 begin
-  var NewPin := AddOutputPin('Step ' + IntToStr(Length(FSteps) + 1), TNodeValueKind.Null, False, TPinKind.Exec);
+  var Number := Length(FSteps) + 1;
+  while FindPinByName('Step ' + IntToStr(Number)) <> nil do
+    Inc(Number);
+  var NewPin := AddOutputPin('Step ' + IntToStr(Number), TNodeValueKind.Null, False, TPinKind.Exec);
   SetLength(FSteps, Length(FSteps) + 1);
   FSteps[High(FSteps)] := NewPin;
 end;
@@ -461,7 +476,6 @@ begin
   if Length(FSteps) = 0 then
     Exit;
   RemovePin(FSteps[High(FSteps)]);
-  SetLength(FSteps, Length(FSteps) - 1);
 end;
 
 function TSequenceNode.StepCount: integer;
@@ -490,7 +504,7 @@ constructor TBreakNode.Create;
 begin
   inherited;
   Width := 140;
-  Height := 80;
+  Height := 0;
   HeaderColor := $FFDE3232;
   NodeType := 'break';
   IconPath := 'M1 7q-2-3 0-6l1 1Q0 4 2 6m5-5q2 3 0 6L6 6q2-2 0-4M3 1h2v3H3m0 1h2v2H3';
@@ -513,7 +527,7 @@ constructor TContinueNode.Create;
 begin
   inherited;
   Width := 140;
-  Height := 80;
+  Height := 0;
   HeaderColor := $FF00C35A;
   NodeType := 'continue';
   IconPath := 'M10 28a1 1 0 0 1-1-1V5a1 1 0 0 1 1.501-.865l19 11a1 1 0 0 1 0 1.73l-19 11A1 1 0 0 1 10 28m1-21.266v18.532L27 16zM4 4h2v24H4z';
@@ -536,7 +550,7 @@ constructor TSwitchNode.Create;
 begin
   inherited;
   Width := 220;
-  Height := 180;
+  Height := 0;
   HeaderColor := $FFC04000;
   NodeType := 'switch';
   IconPath :=
@@ -558,8 +572,12 @@ procedure TSwitchNode.AddCase;
 begin
   var Idx := Length(FCases);
   SetLength(FCases, Idx + 1);
-  FCases[Idx].ValuePin := AddInputPin('CaseValue' + IntToStr(Idx), TNodeValueKind.Null, True, TPinKind.Data);
-  FCases[Idx].ExecPin := AddOutputPin('Case' + IntToStr(Idx), TNodeValueKind.Null, False, TPinKind.Exec);
+  var Number := Idx;
+  while (FindPinByName('CaseValue' + IntToStr(Number)) <> nil) or
+    (FindPinByName('Case' + IntToStr(Number)) <> nil) do
+    Inc(Number);
+  FCases[Idx].ValuePin := AddInputPin('CaseValue' + IntToStr(Number), TNodeValueKind.Null, True, TPinKind.Data);
+  FCases[Idx].ExecPin := AddOutputPin('Case' + IntToStr(Number), TNodeValueKind.Null, False, TPinKind.Exec);
 end;
 
 procedure TSwitchNode.Execute(AContext: TNodeExecutionContext);
@@ -591,7 +609,7 @@ constructor TWaitNode.Create;
 begin
   inherited;
   Width := 160;
-  Height := 100;
+  Height := 0;
   HeaderColor := $FF46756A;
   NodeType := 'wait';
   IconPath := 'M16.24 7.76A5.97 5.97 0 0 0 12 6v6l-4.24 4.24c2.34 2.34 6.14 2.34 8.49 0a5.99 5.99 0 0 0-.01-8.48M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2m0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8s8 3.58 8 8s-3.58 8-8 8';
@@ -642,7 +660,7 @@ constructor TEventNode.Create;
 begin
   inherited;
   Width := 160;
-  Height := 100;
+  Height := 0;
   HeaderColor := $FF33958C;
   NodeType := 'event';
   IconPath := 'M7 1v2H3a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h7.755A8 8 0 0 1 22 9.755V4a1 1 0 0 0-1-1h-4V1h-2v2H9V1zm16 15a6 6 0 1 1-12 0a6 6 0 0 1 12 0m-7-4v4.414l2.293 2.293l1.414-1.414L18 15.586V12z';
@@ -674,7 +692,7 @@ constructor TEventCallNode.Create;
 begin
   inherited;
   Width := 180;
-  Height := 110;
+  Height := 0;
   HeaderColor := $FF33958C;
   NodeType := 'eventcall';
   IconPath := 'M9 1v2h6V1h2v2h4a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4V1zm11 7H4v11h16zm-4.964 2.136l1.414 1.414l-4.95 4.95l-3.536-3.536L9.38 11.55l2.121 2.122z';
@@ -708,7 +726,7 @@ constructor TEventListenerNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 120;
+  Height := 0;
   HeaderColor := $FF33958C;
   NodeType := 'eventlistener';
   IconPath := 'M9 1v2h6V1h2v2h4a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4V1zm11 10H4v8h16zM8 14v2H6v-2zm10 0v2h-8v-2zM7 5H4v4h16V5h-3v2h-2V5H9v2H7z';
@@ -751,7 +769,7 @@ constructor TPrintNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 120;
+  Height := 0;
   HeaderColor := $FF843482;
   NodeType := 'printvalue';
   IconPath := 'M16 8V5H8v3H6V3h12v5zM4 10h16zm14 2.5q.425 0 .713-.288T19 11.5t-.288-.712T18 10.5t-.712.288T17 11.5t.288.713t.712.287M16 19v-4H8v4zm2 2H6v-4H2v-6q0-1.275.875-2.137T5 8h14q1.275 0 2.138.863T22 11v6h-4zm2-6v-4q0-.425-.288-.712T19 10H5q-.425 0-.712.288T4 11v4h2v-2h12v2z';
@@ -779,7 +797,7 @@ constructor TPrintLogicNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 120;
+  Height := 0;
   HeaderColor := $FF843482;
   NodeType := 'printboolvalue';
   IconPath := 'M16 8V5H8v3H6V3h12v5zM4 10h16zm14 2.5q.425 0 .713-.288T19 11.5t-.288-.712T18 10.5t-.712.288T17 11.5t.288.713t.712.287M16 19v-4H8v4zm2 2H6v-4H2v-6q0-1.275.875-2.137T5 8h14q1.275 0 2.138.863T22 11v6h-4zm2-6v-4q0-.425-.288-.712T19 10H5q-.425 0-.712.288T4 11v4h2v-2h12v2z';
@@ -827,7 +845,7 @@ constructor TPrintColorNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 120;
+  Height := 0;
   HeaderColor := $FFA73E84;
   NodeType := 'printcolorvalue';
   IconPath := 'm441 336.2l-.06-.05c-9.93-9.18-22.78-11.34-32.16-12.92l-.69-.12c-9.05-1.49-10.48-2.5-14.58-6.17c-2.44-2.17-5.35-5.65-5.35-9.94s2.91-7.77 5.34-9.94l30.28-26.87c25.92-22.91 40.2-53.66 40.2-86.59s-14.25-63.68-40.2-86.6c-35.89-31.59-85-49-138.37-49C223.72 48 162 71.37 116 112.11c-43.87 38.77-68 90.71-68 146.24s24.16 107.47 68 146.23c21.75 19.24 47.49 34.18 76.52 44.42a266.2 266.2 0 0 0 86.87 15h1.81c61 0 119.09-20.57 159.39-56.4c9.7-8.56 15.15-20.83 15.34-34.56c.21-14.17-5.37-27.95-14.93-36.84M112 208a32 32 0 1 1 32 32a32 32 0 0 1-32-32m40 135a32 32 0 1 1 32-32a32 32 0 0 1-32 32m40-199a32 32 0 1 1 32 32a32 32 0 0 1-32-32m64 271a48 48 0 1 1 48-48a48 48 0 0 1-48 48m72-239a32 32 0 1 1 32-32a32 32 0 0 1-32 32';
@@ -871,7 +889,7 @@ end;
 constructor TSequence3Node.Create;
 begin
   inherited;
-  Height := 140;
+  Height := 0;
   MinHeight := Height;
   NodeType := 'sequence';
 end;
@@ -889,7 +907,7 @@ end;
 constructor TSequence5Node.Create;
 begin
   inherited;
-  Height := 190;
+  Height := 0;
   MinHeight := Height;
   NodeType := 'sequence5';
 end;
@@ -909,7 +927,7 @@ end;
 constructor TSequence10Node.Create;
 begin
   inherited;
-  Height := 340;
+  Height := 0;
   MinHeight := Height;
   NodeType := 'sequence10';
 end;
@@ -927,6 +945,116 @@ begin
   AddStep;
   AddStep;
   AddStep;
+end;
+
+procedure TBranchNode.RebindPins;
+begin
+  inherited;
+  FConditionPin := FindPinBySignature('Condition', TPinDirection.Input, TPinKind.Data);
+  FTrueExecPin := FindPinBySignature('True', TPinDirection.Output, TPinKind.Exec);
+  FFalseExecPin := FindPinBySignature('False', TPinDirection.Output, TPinKind.Exec);
+end;
+
+procedure TLoopNode.RebindPins;
+begin
+  inherited;
+  FConditionPin := FindPinBySignature('Condition', TPinDirection.Input, TPinKind.Data);
+  FBodyExecPin := FindPinBySignature('Body', TPinDirection.Output, TPinKind.Exec);
+  FExitExecPin := FindPinBySignature('Exit', TPinDirection.Output, TPinKind.Exec);
+  FIndexPin := FindPinBySignature('Index', TPinDirection.Output, TPinKind.Data);
+  FFirstIterationPin := FindPinBySignature('First', TPinDirection.Output, TPinKind.Data);
+  FLastIterationPin := FindPinBySignature('Last', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TForLoopNode.RebindPins;
+begin
+  inherited;
+  FStartPin := FindPinBySignature('Start', TPinDirection.Input, TPinKind.Data);
+  FEndPin := FindPinBySignature('End', TPinDirection.Input, TPinKind.Data);
+  FStepPin := FindPinBySignature('Step', TPinDirection.Input, TPinKind.Data);
+  FBodyExecPin := FindPinBySignature('Body', TPinDirection.Output, TPinKind.Exec);
+  FExitExecPin := FindPinBySignature('Exit', TPinDirection.Output, TPinKind.Exec);
+  FIndexPin := FindPinBySignature('Index', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TSwitchNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+  FDefaultExecPin := FindPinBySignature('Default', TPinDirection.Output, TPinKind.Exec);
+  SetLength(FCases, 0);
+  for var P in FOutputs do
+    if (P.Kind = TPinKind.Exec) and P.Name.StartsWith('Case') then
+    begin
+      var ValuePin := FindPinBySignature('CaseValue' + P.Name.Substring(4),
+        TPinDirection.Input, TPinKind.Data);
+      if ValuePin <> nil then
+      begin
+        var I := Length(FCases);
+        SetLength(FCases, I + 1);
+        FCases[I].ValuePin := ValuePin;
+        FCases[I].ExecPin := P;
+      end;
+    end;
+end;
+
+procedure TWaitNode.RebindPins;
+begin
+  inherited;
+  FDurationPin := FindPinBySignature('Duration (ms)', TPinDirection.Input, TPinKind.Data);
+  FDoneExecPin := FindPinBySignature('Done', TPinDirection.Output, TPinKind.Exec);
+end;
+
+procedure TEventNode.RebindPins;
+begin
+  inherited;
+  FTriggerExecPin := FindPinBySignature('Trigger', TPinDirection.Output, TPinKind.Exec);
+end;
+
+procedure TEventCallNode.RebindPins;
+begin
+  inherited;
+  FEventNamePin := FindPinBySignature('Event Name', TPinDirection.Input, TPinKind.Data);
+  FDataPin := FindPinBySignature('Data', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TEventListenerNode.RebindPins;
+begin
+  inherited;
+  FEventNamePin := FindPinBySignature('Event Name', TPinDirection.Input, TPinKind.Data);
+  FTriggeredExecPin := FindPinBySignature('Triggered', TPinDirection.Output, TPinKind.Exec);
+  FDataOutputPin := FindPinBySignature('Data', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure TPrintNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TPrintLogicNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TPrintColorNode.RebindPins;
+begin
+  inherited;
+  FValuePin := FindPinBySignature('Value', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure TSequenceNode.RebindPins;
+begin
+  inherited;
+  SetLength(FSteps, 0);
+  for var P in FOutputs do
+    if P.Kind = TPinKind.Exec then
+    begin
+      var I := Length(FSteps);
+      SetLength(FSteps, I + 1);
+      FSteps[I] := P;
+    end;
 end;
 
 end.

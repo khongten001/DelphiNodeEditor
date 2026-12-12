@@ -33,6 +33,7 @@ type
     FExecIn: TNodePin;
     FExecOut: TNodePin;
   public
+    procedure RebindPins; override;
     procedure AddExecPins; virtual;
     function GetExecInputPin: TNodePin; virtual;
     procedure Execute(AContext: TNodeExecutionContext); virtual;
@@ -47,8 +48,16 @@ type
   end;
 
   TNodeExecutionContext = class(TNoRefCountObject, INodeExecutionContext)
+  private type
+    TPinUpdate = record
+      NodeId: string;
+      Direction: TPinDirection;
+      Specs: TArray<TDynamicPinSpec>;
+    end;
   private
+    FPinUpdates: TList<TPinUpdate>;
     FGraph: TNodeGraph;
+    FExecDepth: Integer;
     FPinValues: TObjectDictionary<TNodePin, TPinRuntimeValue>;
     FVariables: TDictionary<string, TValue>;
     FEventQueue: TDictionary<string, TValue>;
@@ -60,6 +69,7 @@ type
     FLastExecOutputPin: TNodePin;
     FDebugger: IGraphDebugger;
     FOnNodeExecuted: TNodeExecutedEvent;
+    procedure BeginExec;
     function GetPinEntry(APin: TNodePin; ACreate: Boolean): TPinRuntimeValue;
     function GetStepCounter: Integer;
   public
@@ -67,6 +77,11 @@ type
     destructor Destroy; override;
 
     procedure Clear;
+    // Nodes can request schema changes from execution without editing the live graph.
+    procedure RequestDynamicPins(ANode: TCustomNode; ADirection: TPinDirection;
+      const Specs: TArray<TDynamicPinSpec>);
+    // Apply after evaluation is complete, on the graph's owning thread.
+    function ApplyDynamicPins: Boolean;
     procedure InvalidateComputedValues;
     procedure MarkComputedOutputs(ANode: TCustomNode);
 
@@ -86,6 +101,8 @@ type
     function GetPinState(APin: TNodePin): TNodeValueState;
     procedure SetPinState(APin: TNodePin; AState: TNodeValueState);
 
+    // Inspect only while execution is paused or stopped, like GetVariableValue.
+    function GetVariableNames: TArray<string>;
     function TryGetVariable(const AName: string; out AValue: TValue): Boolean;
     function GetVariableValue(const AName: string): TValue;
     procedure SetVariable(const AName: string; const AValue: TValue);
@@ -130,7 +147,7 @@ type
     function FindExecOutgoingLinks(APin: TNodePin; AList: TList<TNodeLink>): integer;
     function FindFirstConnectedExecOutput(ANode: TCustomNode): TNodePin;
     function ExecuteExecPin(APin: TNodePin; AContext: TNodeExecutionContext): Boolean;
-    function ExecuteFromNode(ANode: TCustomNode; AContext: TNodeExecutionContext): Boolean;
+    function ExecuteFromNode(ANode: TCustomNode; AContext: TNodeExecutionContext; AEntryPin: TNodePin = nil): Boolean;
   end;
 
 procedure CheckThreadStopped;
@@ -154,10 +171,18 @@ end;
 
 { TNodeExecutionContext }
 
+procedure TNodeExecutionContext.BeginExec;
+begin
+  if (FExecDepth = 0) and (FGraph.TopologyPolicy <> TGraphTopologyPolicy.Acyclic) and FGraph.HasCycle then
+    raise ENodeCycleDetected.Create('Execution requires an acyclic graph.');
+  Inc(FExecDepth);
+end;
+
 constructor TNodeExecutionContext.Create(AGraph: TNodeGraph);
 begin
   inherited Create;
   FGraph := AGraph;
+  FPinUpdates := TList<TPinUpdate>.Create;
   FPinValues := TObjectDictionary<TNodePin, TPinRuntimeValue>.Create([doOwnsValues]);
   FVariables := TDictionary<string, TValue>.Create;
   FEventQueue := TDictionary<string, TValue>.Create;
@@ -178,12 +203,14 @@ begin
   FEventQueue.Free;
   FVariables.Free;
   FPinValues.Free;
+  FPinUpdates.Free;
   inherited Destroy;
 end;
 
 procedure TNodeExecutionContext.Clear;
 begin
   FPinValues.Clear;
+  FPinUpdates.Clear;
   FVariables.Clear;
   FEventQueue.Clear;
   FEventListeners.Clear;
@@ -191,6 +218,40 @@ begin
   FStepCounter := 0;
   FLastExecutedNode := nil;
   FLastExecOutputPin := nil;
+end;
+
+procedure TNodeExecutionContext.RequestDynamicPins(ANode: TCustomNode; ADirection: TPinDirection;
+  const Specs: TArray<TDynamicPinSpec>);
+begin
+  if (ANode = nil) or not FGraph.Nodes.Contains(ANode) then
+    raise ENodeExecutionError.Create('Dynamic pins require a node belonging to the graph');
+
+  var Update: TPinUpdate;
+  Update.NodeId := ANode.Id;
+  Update.Direction := ADirection;
+  Update.Specs := Copy(Specs);
+  for var I := 0 to FPinUpdates.Count - 1 do
+    if (FPinUpdates[I].NodeId = Update.NodeId) and (FPinUpdates[I].Direction = ADirection) then
+    begin
+      FPinUpdates[I] := Update;
+      Exit;
+    end;
+  FPinUpdates.Add(Update);
+end;
+
+function TNodeExecutionContext.ApplyDynamicPins: Boolean;
+begin
+  Result := False;
+  var Updates := FPinUpdates.ToArray;
+  FPinUpdates.Clear;
+  for var Update in Updates do
+    if FGraph.UpdateDynamicPins(FGraph.FindNodeById(Update.NodeId), Update.Direction, Update.Specs) then
+    begin
+      // Cache entries are keyed by pin addresses from before the topology change.
+      FPinValues.Clear;
+      FLastExecOutputPin := nil;
+      Result := True;
+    end;
 end;
 
 procedure TNodeExecutionContext.InvalidateComputedValues;
@@ -279,6 +340,11 @@ begin
     E.Value := Default(TValue);
 end;
 
+function TNodeExecutionContext.GetVariableNames: TArray<string>;
+begin
+  Result := FVariables.Keys.ToArray;
+end;
+
 function TNodeExecutionContext.TryGetVariable(const AName: string; out AValue: TValue): Boolean;
 begin
   Result := FVariables.TryGetValue(AName, AValue);
@@ -358,6 +424,8 @@ end;
 function TNodeExecutionContext.GetInputValueOrVar(APin: TNodePin; const VarName: string): TValue;
 begin
   Result := TValue.Empty;
+  if APin = nil then
+    Exit;
   var FValue := GetInputValue(APin);
   if not FValue.IsEmpty then
     Result := FValue
@@ -515,6 +583,10 @@ begin
   if APin.Direction <> TPinDirection.Input then
     raise ENodeExecutionError.Create('GetInputPinValue expects input pin: ' + APin.Name);
 
+  if (AContext <> nil) and (AContext.Debugger <> nil) and
+    AContext.Debugger.CheckPause(APin.OwnerNode, APin, AContext) then
+    raise ENodeDebuggerPause.Create('Execution paused by debugger');
+
   var L := FindIncomingLink(APin);
   if (L <> nil) and (L.FromPin <> nil) then
     Exit(EvaluatePinValue(L.FromPin, AContext));
@@ -611,84 +683,106 @@ begin
   if AContext.TryGetPinValue(APin, Result) then
     Exit;
 
-  if ANode is TExecutableNode then
+  CheckThreadStopped;
+  if AContext.Debugger <> nil then
   begin
-    var ExecNode := TExecutableNode(ANode);
-
-    AContext.IncStep;
-    AContext.LastExecutedNode := ANode;
-    AContext.LastExecOutputPin := nil;
-
-    ExecNode.Execute(AContext);
-
-    if AContext.TryGetPinValue(APin, Result) then
-      Exit;
-
-    if APin.Kind = TPinKind.Data then
-      raise ENodeExecutionError.CreateFmt('Node "%s" did not produce value for output pin "%s"', [ANode.Title, APin.Name]);
-
-    Exit(Default(TValue));
+    if AContext.Debugger.CheckPause(ANode, nil, AContext) then
+      raise ENodeDebuggerPause.Create('Execution paused by debugger');
+    if AContext.Debugger.CheckPause(ANode, APin, AContext) then
+      raise ENodeDebuggerPause.Create('Execution paused by debugger');
+    AContext.Debugger.PushNode(ANode);
+    AContext.Debugger.AddTraceEntry('enter-node', ANode, APin, AContext);
   end;
+  try
+    if ANode is TExecutableNode then
+    begin
+      var ExecNode := TExecutableNode(ANode);
 
-  if SameText(ANode.NodeType, 'float') then
-  begin
-    if not SameText(APin.Name, 'Value') and (ANode.OutputCount > 0) and
-      (APin <> ANode.GetOutput(0)) then
-      raise ENodeExecutionError.CreateFmt('Unsupported output pin "%s" for node "%s"', [APin.Name, ANode.Title]);
+      AContext.IncStep;
+      AContext.LastExecutedNode := ANode;
+      AContext.LastExecOutputPin := nil;
 
-    var V := ANode.FindValue('value');
-    if V = nil then
-      Exit(MakeFloatValue(0.0));
+      ExecNode.Execute(AContext);
+      if Assigned(AContext.OnNodeExecuted) then
+        AContext.OnNodeExecuted(AContext, ExecNode);
+      if AContext.Debugger <> nil then
+        AContext.Debugger.AddTraceEntry('executed', ANode, APin, AContext);
 
-    case V.Kind of
-      TNodeValueKind.Float:
-        Result := MakeFloatValue(V.FloatValue);
-      TNodeValueKind.Integer:
-        Result := MakeIntValue(V.IntegerValue);
-      TNodeValueKind.Boolean:
-        Result := MakeBoolValue(V.BooleanValue);
-      TNodeValueKind.string:
-        Result := MakeStringValue(V.StringValue);
-    else
-      Result := MakeFloatValue(0.0);
+      if AContext.TryGetPinValue(APin, Result) then
+        Exit;
+
+      if APin.Kind = TPinKind.Data then
+        raise ENodeExecutionError.CreateFmt('Node "%s" did not produce value for output pin "%s"', [ANode.Title, APin.Name]);
+
+      Exit(Default(TValue));
     end;
-    Exit;
-  end;
 
-  if SameText(ANode.NodeType, 'add') then
-  begin
-    var AValue := GetInputPinValueByIndex(ANode, 0, AContext);
-    var BValue := GetInputPinValueByIndex(ANode, 1, AContext);
+    if SameText(ANode.NodeType, 'float') then
+    begin
+      if not SameText(APin.Name, 'Value') and (ANode.OutputCount > 0) and
+        (APin <> ANode.GetOutput(0)) then
+        raise ENodeExecutionError.CreateFmt('Unsupported output pin "%s" for node "%s"', [APin.Name, ANode.Title]);
 
-    var AFloat := NodeValueToFloatDef(AValue, 0.0);
-    var BFloat := NodeValueToFloatDef(BValue, 0.0);
+      var V := ANode.FindValue('value');
+      if V = nil then
+        Exit(MakeFloatValue(0.0));
 
-    Result := MakeFloatValue(AFloat + BFloat);
-    Exit;
-  end;
+      case V.Kind of
+        TNodeValueKind.Float:
+          Result := MakeFloatValue(V.FloatValue);
+        TNodeValueKind.Integer:
+          Result := MakeIntValue(V.IntegerValue);
+        TNodeValueKind.Boolean:
+          Result := MakeBoolValue(V.BooleanValue);
+        TNodeValueKind.string:
+          Result := MakeStringValue(V.StringValue);
+      else
+        Result := MakeFloatValue(0.0);
+      end;
+      Exit;
+    end;
 
-  if SameText(ANode.NodeType, 'reroute') then
-  begin
-    Result := GetInputPinValueByIndex(ANode, 0, AContext);
-    Exit;
-  end;
+    if SameText(ANode.NodeType, 'add') then
+    begin
+      var AValue := GetInputPinValueByIndex(ANode, 0, AContext);
+      var BValue := GetInputPinValueByIndex(ANode, 1, AContext);
 
-  if SameText(ANode.NodeType, 'default') then
-  begin
-    if ANode.InputCount > 0 then
-      Result := GetInputPinValueByIndex(ANode, 0, AContext)
-    else
+      var AFloat := NodeValueToFloatDef(AValue, 0.0);
+      var BFloat := NodeValueToFloatDef(BValue, 0.0);
+
+      Result := MakeFloatValue(AFloat + BFloat);
+      Exit;
+    end;
+
+    if SameText(ANode.NodeType, 'reroute') then
+    begin
+      Result := GetInputPinValueByIndex(ANode, 0, AContext);
+      Exit;
+    end;
+
+    if SameText(ANode.NodeType, 'default') then
+    begin
+      if ANode.InputCount > 0 then
+        Result := GetInputPinValueByIndex(ANode, 0, AContext)
+      else
+        Result := Default(TValue);
+      Exit;
+    end;
+
+    if SameText(ANode.NodeType, 'comment') then
+    begin
       Result := Default(TValue);
-    Exit;
-  end;
+      Exit;
+    end;
 
-  if SameText(ANode.NodeType, 'comment') then
-  begin
-    Result := Default(TValue);
-    Exit;
+    raise ENodeExecutionError.CreateFmt('Runtime evaluator for node type "%s" is not implemented', [ANode.NodeType]);
+  finally
+    if AContext.Debugger <> nil then
+    begin
+      AContext.Debugger.AddTraceEntry('leave-node', ANode, APin, AContext);
+      AContext.Debugger.PopNode(ANode);
+    end;
   end;
-
-  raise ENodeExecutionError.CreateFmt('Runtime evaluator for node type "%s" is not implemented', [ANode.NodeType]);
 end;
 
 function TNodeGraphRuntimeHelper.ExecuteDataFlow(AContext: TNodeExecutionContext): boolean;
@@ -709,9 +803,6 @@ begin
       var N := Order[i];
       if (N = nil) or (N.VisualKind = TNodeVisualKind.Comment) then
         Continue;
-
-      if (Ctx.Debugger <> nil) and Ctx.Debugger.CheckPause(N, nil, Ctx) then
-        raise ENodeDebuggerPause.Create('Execution paused by debugger');
 
       for var j := 0 to N.OutputCount - 1 do
       begin
@@ -780,39 +871,48 @@ begin
   if APin.Kind <> TPinKind.Exec then
     raise ENodeExecutionError.Create('ExecuteExecPin expects exec output pin');
 
-  AContext.LastExecOutputPin := APin;
-
-  if AContext.Debugger <> nil then
-    AContext.Debugger.AddTraceEntry('exec-out', APin.OwnerNode, APin, AContext);
-
-  var L := TList<TNodeLink>.Create;
+  AContext.BeginExec;
   try
-    FindExecOutgoingLinks(APin, L);
-    if L.Count = 0 then
-      Exit(True);
+    AContext.LastExecOutputPin := APin;
 
-    Result := True;
-    for var i := 0 to L.Count - 1 do
+    if AContext.Debugger <> nil then
     begin
-      var Link := L[i];
-      if (Link <> nil) and (Link.ToPin <> nil) then
+      if AContext.Debugger.CheckPause(APin.OwnerNode, APin, AContext) then
+        raise ENodeDebuggerPause.Create('Execution paused by debugger');
+      AContext.Debugger.AddTraceEntry('exec-out', APin.OwnerNode, APin, AContext);
+    end;
+
+    var L := TList<TNodeLink>.Create;
+    try
+      FindExecOutgoingLinks(APin, L);
+      if L.Count = 0 then
+        Exit(True);
+
+      Result := True;
+      for var i := 0 to L.Count - 1 do
       begin
-        var NextNode := Link.ToPin.OwnerNode;
-        if NextNode <> nil then
+        var Link := L[i];
+        if (Link <> nil) and (Link.ToPin <> nil) then
         begin
-          if AContext.Debugger <> nil then
-            AContext.Debugger.AddTraceEntry('exec-in', NextNode, Link.ToPin, AContext);
-          if not ExecuteFromNode(NextNode, AContext) then
-            Result := False;
+          var NextNode := Link.ToPin.OwnerNode;
+          if NextNode <> nil then
+          begin
+            if AContext.Debugger <> nil then
+              AContext.Debugger.AddTraceEntry('exec-in', NextNode, Link.ToPin, AContext);
+            if not ExecuteFromNode(NextNode, AContext, Link.ToPin) then
+              Result := False;
+          end;
         end;
       end;
+    finally
+      L.Free;
     end;
   finally
-    L.Free;
+    Dec(AContext.FExecDepth);
   end;
 end;
 
-function TNodeGraphRuntimeHelper.ExecuteFromNode(ANode: TCustomNode; AContext: TNodeExecutionContext): boolean;
+function TNodeGraphRuntimeHelper.ExecuteFromNode(ANode: TCustomNode; AContext: TNodeExecutionContext; AEntryPin: TNodePin): boolean;
 begin
   CheckThreadStopped;
   Result := False;
@@ -820,49 +920,64 @@ begin
   if (ANode = nil) or (AContext = nil) then
     Exit;
 
-  if AContext.Debugger <> nil then
-  begin
-    if AContext.Debugger.CheckPause(ANode, nil, AContext) then
-      raise ENodeDebuggerPause.Create('Execution paused by debugger');
-
-    AContext.Debugger.PushNode(ANode);
-    AContext.Debugger.AddTraceEntry('enter-node', ANode, nil, AContext);
-  end;
-
-  var NextExecPin: TNodePin := nil;
+  AContext.BeginExec;
   try
-    AContext.IncStep;
-    AContext.InvalidateComputedValues;
-    AContext.LastExecutedNode := ANode;
-    AContext.LastExecOutputPin := nil;
-
-    if not (ANode is TExecutableNode) then
-      Exit(True);
-
-    var ExecNode := TExecutableNode(ANode);
-    ExecNode.Execute(AContext);
-
-    if Assigned(AContext.OnNodeExecuted) then
-      AContext.OnNodeExecuted(AContext, ExecNode);
-
-    if AContext.Debugger <> nil then
-      AContext.Debugger.AddTraceEntry('executed', ANode, nil, AContext);
-
-    if (AContext.LastExecOutputPin <> nil) and
-      (AContext.LastExecOutputPin.OwnerNode <> nil) and
-      (AContext.LastExecOutputPin.OwnerNode = ANode) then
-      NextExecPin := AContext.LastExecOutputPin;
-
-    Result := True;
-  finally
     if AContext.Debugger <> nil then
     begin
-      AContext.Debugger.AddTraceEntry('leave-node', ANode, nil, AContext);
-      AContext.Debugger.PopNode(ANode);
+      if AContext.Debugger.CheckPause(ANode, nil, AContext) then
+        raise ENodeDebuggerPause.Create('Execution paused by debugger');
+
+      if (AEntryPin <> nil) and AContext.Debugger.CheckPause(ANode, AEntryPin, AContext) then
+        raise ENodeDebuggerPause.Create('Execution paused by debugger');
+
+      AContext.Debugger.PushNode(ANode);
+      AContext.Debugger.AddTraceEntry('enter-node', ANode, nil, AContext);
     end;
+
+    var NextExecPin: TNodePin := nil;
+    try
+      AContext.IncStep;
+      AContext.InvalidateComputedValues;
+      AContext.LastExecutedNode := ANode;
+      AContext.LastExecOutputPin := nil;
+
+      if not (ANode is TExecutableNode) then
+        Exit(True);
+
+      var ExecNode := TExecutableNode(ANode);
+      ExecNode.Execute(AContext);
+
+      if Assigned(AContext.OnNodeExecuted) then
+        AContext.OnNodeExecuted(AContext, ExecNode);
+
+      if AContext.Debugger <> nil then
+        AContext.Debugger.AddTraceEntry('executed', ANode, nil, AContext);
+
+      if (AContext.LastExecOutputPin <> nil) and
+        (AContext.LastExecOutputPin.OwnerNode <> nil) and
+        (AContext.LastExecOutputPin.OwnerNode = ANode) then
+        NextExecPin := AContext.LastExecOutputPin;
+
+      Result := True;
+    finally
+      if AContext.Debugger <> nil then
+      begin
+        AContext.Debugger.AddTraceEntry('leave-node', ANode, nil, AContext);
+        AContext.Debugger.PopNode(ANode);
+      end;
+    end;
+    if NextExecPin <> nil then
+      Result := ExecuteExecPin(NextExecPin, AContext);
+  finally
+    Dec(AContext.FExecDepth);
   end;
-  if NextExecPin <> nil then
-    Result := ExecuteExecPin(NextExecPin, AContext);
+end;
+
+procedure TExecutableNode.RebindPins;
+begin
+  inherited;
+  FExecIn := FindPinBySignature('Exec', TPinDirection.Input, TPinKind.Exec);
+  FExecOut := FindPinBySignature('Next', TPinDirection.Output, TPinKind.Exec);
 end;
 
 end.

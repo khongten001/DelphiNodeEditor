@@ -17,6 +17,7 @@ type
     FResponseCode: TNodePin;
     FClient: THTTPClient;
   public
+    procedure RebindPins; override;
     constructor Create; override;
     destructor Destroy; override;
     procedure SetupPins; override;
@@ -24,6 +25,7 @@ type
 
   THTTPStringNode = class(THTTPValueNode)
   public
+    procedure RebindPins; override;
     constructor Create; override;
     procedure SetupPins; override;
   public
@@ -32,6 +34,7 @@ type
 
   THTTPBitmapNode = class(THTTPValueNode)
   public
+    procedure RebindPins; override;
     constructor Create; override;
     procedure SetupPins; override;
   public
@@ -63,7 +66,7 @@ constructor THTTPValueNode.Create;
 begin
   inherited;
   Width := 200;
-  Height := 200;
+  Height := 0;
   HeaderColor := $FF737373;
 
   FClient := THTTPClient.Create;
@@ -101,10 +104,11 @@ begin
 
   var Stream: TStream := nil;
   if not Body.IsEmpty then
-    Stream := TStringStream.Create(Body);
+    Stream := TStringStream.Create(Body, TEncoding.UTF8);
   try
     var Request := FClient.GetRequest(Method, Url);
-    var Response := FClient.Execute(Request, Stream);
+    Request.SourceStream := Stream;
+    var Response := FClient.Execute(Request);
 
     AContext.SetOutputValue(FResponse, Response.ContentAsString);
     AContext.SetOutputValue(FResponseCode, Response.StatusCode);
@@ -139,10 +143,11 @@ begin
 
   var Stream: TStream := nil;
   if not Body.IsEmpty then
-    Stream := TStringStream.Create(Body);
+    Stream := TStringStream.Create(Body, TEncoding.UTF8);
   try
     var Request := FClient.GetRequest(Method, Url);
-    var Response := FClient.Execute(Request, Stream);
+    Request.SourceStream := Stream;
+    var Response := FClient.Execute(Request);
 
     var BitmapObj: IBitmapNodeObject := TBitmapObject.CreateBitmap;
     try
@@ -165,6 +170,28 @@ begin
 
   FResponse := AddOutputPin('Response', TNodeValueKind.Bitmap, False, TPinKind.Data);
   FResponseCode := AddOutputPin('Status', TNodeValueKind.Integer, False, TPinKind.Data);
+end;
+
+procedure THTTPValueNode.RebindPins;
+begin
+  inherited;
+  FUrl := FindPinBySignature('Url', TPinDirection.Input, TPinKind.Data);
+  FMethod := FindPinBySignature('Method', TPinDirection.Input, TPinKind.Data);
+  FBody := FindPinBySignature('Body', TPinDirection.Input, TPinKind.Data);
+end;
+
+procedure THTTPStringNode.RebindPins;
+begin
+  inherited;
+  FResponse := FindPinBySignature('Response', TPinDirection.Output, TPinKind.Data);
+  FResponseCode := FindPinBySignature('Status', TPinDirection.Output, TPinKind.Data);
+end;
+
+procedure THTTPBitmapNode.RebindPins;
+begin
+  inherited;
+  FResponse := FindPinBySignature('Response', TPinDirection.Output, TPinKind.Data);
+  FResponseCode := FindPinBySignature('Status', TPinDirection.Output, TPinKind.Data);
 end;
 
 end.

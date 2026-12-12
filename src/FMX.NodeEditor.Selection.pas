@@ -42,6 +42,7 @@ type
     function HasLink: boolean;
 
     procedure ClearPins(Notify: Boolean = True);
+    procedure RemovePin(APin: TNodePin);
     function PinCount: integer;
     function GetPin(Index: integer): TNodePin;
     function Contains(APin: TNodePin): boolean; overload;
@@ -120,6 +121,18 @@ begin
     if Notify then
       NotifyChanged;
   end;
+end;
+
+procedure TNodeSelectionModel.RemovePin(APin: TNodePin);
+begin
+  if APin = nil then
+    Exit;
+  if FSelectedPins.Remove(APin) >= 0 then
+    APin.Selected := False;
+  for var I := FSelectedLinks.Count - 1 downto 0 do
+    if (FSelectedLinks[I].FromPin = APin) or (FSelectedLinks[I].ToPin = APin) then
+      FSelectedLinks.Delete(I);
+  NotifyChanged;
 end;
 
 procedure TNodeSelectionModel.SelectNode(ANode: TCustomNode; AAppend: boolean);
@@ -247,6 +260,13 @@ begin
   if ANode = nil then
     Exit;
   FSelectedNodes.Remove(ANode);
+  ANode.Selected := False;
+  for var I := FSelectedPins.Count - 1 downto 0 do
+    if FSelectedPins[I].OwnerNode = ANode then
+    begin
+      FSelectedPins[I].Selected := False;
+      FSelectedPins.Delete(I);
+    end;
 
   for var i := FSelectedLinks.Count - 1 downto 0 do
   begin

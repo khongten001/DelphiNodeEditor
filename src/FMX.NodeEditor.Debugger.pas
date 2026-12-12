@@ -59,11 +59,12 @@ type
     FTrace: TObjectList<TExecutionTraceEntry>;
 
     FResumeEvent: TEvent;
+    FControlLock: TCriticalSection;
+    FPausedDepth: Integer;
     FIsPaused: Boolean;
     FStepMode: TDebugStepMode;
     FStepDepth: Integer;
     FPauseRequested: Boolean;
-    FLastSteppedNode: TCustomNode;
 
     FTraceEnabled: Boolean;
     FMaxTraceEntries: Integer;
@@ -85,7 +86,10 @@ type
     procedure AddBreakpoint(ANode: TCustomNode; APin: TNodePin = nil; const ACondition: string = '');
     procedure RemoveBreakpoint(ANode: TCustomNode; APin: TNodePin = nil);
     function HasBreakpoint(ANode: TCustomNode; APin: TNodePin = nil): Boolean;
+    function HasNodeBreakpoint(ANode: TCustomNode): Boolean;
     procedure ClearAllBreakpoints;
+    procedure RemoveInvalidBreakpoints;
+    procedure ForgetPin(APin: TNodePin);
 
     { Watches }
     procedure AddWatch(const Expression: string);
@@ -228,6 +232,7 @@ constructor TGraphDebugger.Create(AGraph: TNodeGraph);
 begin
   inherited Create;
   FGraph := AGraph;
+  FControlLock := TCriticalSection.Create;
   FResumeEvent := TEvent.Create(nil, True, True, '');
   FBreakpoints := TObjectList<TBreakpoint>.Create(True);
   FExecutionStack := TObjectList<TExecutionStackFrame>.Create(True);
@@ -237,7 +242,6 @@ begin
   FIsPaused := False;
   FPauseRequested := False;
   FStepMode := TDebugStepMode.None;
-  FLastSteppedNode := nil;
 
   FTraceEnabled := True;
   FMaxTraceEntries := 1000;
@@ -246,6 +250,7 @@ end;
 destructor TGraphDebugger.Destroy;
 begin
   FResumeEvent.Free;
+  FControlLock.Free;
   FTrace.Free;
   FWatches.Free;
   FExecutionStack.Free;
@@ -255,15 +260,25 @@ end;
 
 procedure TGraphDebugger.ResetSession;
 begin
-  FIsPaused := False;
-  FPauseRequested := False;
-  FStepMode := TDebugStepMode.None;
-  FLastSteppedNode := nil;
-  FExecutionStack.Clear;
-  FTrace.Clear;
+  FControlLock.Enter;
+  try
+    FIsPaused := False;
+    FPauseRequested := False;
+    FStepMode := TDebugStepMode.None;
+    FExecutionStack.Clear;
+    FTrace.Clear;
+    FResumeEvent.SetEvent;
+    for var W in FWatches do
+    begin
+      W.LastValue := TValue.Empty;
+      W.HasValue := False;
+    end;
 
-  for var BP in FBreakpoints do
-    BP.HitCount := 0;
+    for var BP in FBreakpoints do
+      BP.HitCount := 0;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 function TGraphDebugger.FindBreakpoint(ANode: TCustomNode; APin: TNodePin): TBreakpoint;
@@ -272,48 +287,117 @@ begin
   for var BP in FBreakpoints do
     if (BP.Node = ANode) and (BP.Pin = APin) then
       Exit(BP);
-
-  if APin <> nil then
-    for var BP in FBreakpoints do
-      if (BP.Node = ANode) and (BP.Pin = nil) then
-        Exit(BP);
 end;
 
 procedure TGraphDebugger.AddBreakpoint(ANode: TCustomNode; APin: TNodePin; const ACondition: string);
 begin
-  if ANode = nil then
-    Exit;
+  FControlLock.Enter;
+  try
+    if ANode = nil then
+      Exit;
 
-  var BP := FindBreakpoint(ANode, APin);
-  if (BP <> nil) and (BP.Pin = APin) then
-  begin
+    var BP := FindBreakpoint(ANode, APin);
+    if (BP <> nil) and (BP.Pin = APin) then
+    begin
+      BP.Condition := ACondition;
+      Exit;
+    end;
+
+    BP := TBreakpoint.Create(ANode, APin);
     BP.Condition := ACondition;
-    Exit;
+    FBreakpoints.Add(BP);
+  finally
+    FControlLock.Leave;
   end;
-
-  BP := TBreakpoint.Create(ANode, APin);
-  BP.Condition := ACondition;
-  FBreakpoints.Add(BP);
 end;
 
 procedure TGraphDebugger.RemoveBreakpoint(ANode: TCustomNode; APin: TNodePin);
 begin
-  for var i := FBreakpoints.Count - 1 downto 0 do
-  begin
-    var BP := FBreakpoints[i];
-    if (BP.Node = ANode) and (BP.Pin = APin) then
-      FBreakpoints.Delete(i);
+  FControlLock.Enter;
+  try
+    for var i := FBreakpoints.Count - 1 downto 0 do
+    begin
+      var BP := FBreakpoints[i];
+      if (BP.Node = ANode) and (BP.Pin = APin) then
+        FBreakpoints.Delete(i);
+    end;
+  finally
+    FControlLock.Leave;
   end;
 end;
 
 function TGraphDebugger.HasBreakpoint(ANode: TCustomNode; APin: TNodePin): Boolean;
 begin
-  Result := FindBreakpoint(ANode, APin) <> nil;
+  FControlLock.Enter;
+  try
+    Result := FindBreakpoint(ANode, APin) <> nil;
+  finally
+    FControlLock.Leave;
+  end;
+end;
+
+function TGraphDebugger.HasNodeBreakpoint(ANode: TCustomNode): Boolean;
+begin
+  FControlLock.Enter;
+  try
+    Result := False;
+    for var BP in FBreakpoints do
+      if (BP.Node = ANode) and BP.Enabled then
+        Exit(True);
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 procedure TGraphDebugger.ClearAllBreakpoints;
 begin
-  FBreakpoints.Clear;
+  FControlLock.Enter;
+  try
+    FBreakpoints.Clear;
+  finally
+    FControlLock.Leave;
+  end;
+end;
+
+procedure TGraphDebugger.RemoveInvalidBreakpoints;
+begin
+  FControlLock.Enter;
+  try
+    for var I := FBreakpoints.Count - 1 downto 0 do
+    begin
+      var BP := FBreakpoints[I];
+      if not FGraph.Nodes.Contains(BP.Node) then
+      begin
+        FBreakpoints.Delete(I);
+        Continue;
+      end;
+      if BP.Pin <> nil then
+      begin
+        var Found := False;
+        for var J := 0 to BP.Node.InputCount - 1 do
+          Found := Found or (BP.Node.GetInput(J) = BP.Pin);
+        for var J := 0 to BP.Node.OutputCount - 1 do
+          Found := Found or (BP.Node.GetOutput(J) = BP.Pin);
+        if not Found then
+          FBreakpoints.Delete(I);
+      end;
+    end;
+  finally
+    FControlLock.Leave;
+  end;
+end;
+
+procedure TGraphDebugger.ForgetPin(APin: TNodePin);
+begin
+  RemoveBreakpoint(APin.OwnerNode, APin);
+  FControlLock.Enter;
+  try
+    for var Entry in FTrace do
+      if Entry.Pin = APin then
+        Entry.Pin := nil;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 procedure TGraphDebugger.AddWatch(const Expression: string);
@@ -337,7 +421,7 @@ end;
 
 procedure TGraphDebugger.TrimTrace;
 begin
-  while FTrace.Count > FMaxTraceEntries do
+  while (FTrace.Count > 0) and (FTrace.Count > FMaxTraceEntries) do
     FTrace.Delete(0);
 end;
 
@@ -378,35 +462,52 @@ end;
 
 procedure TGraphDebugger.Pause;
 begin
-  FPauseRequested := True;
+  FControlLock.Enter;
+  try
+    FPauseRequested := True;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 procedure TGraphDebugger.Continue;
 begin
-  FPauseRequested := False;
-  FIsPaused := False;
-  FStepMode := TDebugStepMode.None;
-  FLastSteppedNode := nil;
-  FResumeEvent.SetEvent;
+  FControlLock.Enter;
+  try
+    FPauseRequested := False;
+    FIsPaused := False;
+    FStepMode := TDebugStepMode.None;
+    FResumeEvent.SetEvent;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 procedure TGraphDebugger.StepOver;
 begin
-  FPauseRequested := False;
-  FIsPaused := False;
-  FStepMode := TDebugStepMode.StepOver;
-  FStepDepth := FExecutionStack.Count;
-  FLastSteppedNode := nil;
-  FResumeEvent.SetEvent;
+  FControlLock.Enter;
+  try
+    FPauseRequested := False;
+    FIsPaused := False;
+    FStepMode := TDebugStepMode.StepOver;
+    FStepDepth := FPausedDepth;
+    FResumeEvent.SetEvent;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 procedure TGraphDebugger.StepInto;
 begin
-  FPauseRequested := False;
-  FIsPaused := False;
-  FStepMode := TDebugStepMode.StepInto;
-  FLastSteppedNode := nil;
-  FResumeEvent.SetEvent;
+  FControlLock.Enter;
+  try
+    FPauseRequested := False;
+    FIsPaused := False;
+    FStepMode := TDebugStepMode.StepInto;
+    FResumeEvent.SetEvent;
+  finally
+    FControlLock.Leave;
+  end;
 end;
 
 function TGraphDebugger.EvaluateCondition(BP: TBreakpoint; AContext: INodeExecutionContext): Boolean;
@@ -509,63 +610,67 @@ end;
 
 function TGraphDebugger.CheckPause(ANode: TCustomNode; APin: TNodePin; const AContext: INodeExecutionContext): Boolean;
 begin
+  CheckThreadStopped;
   Result := False;
-
   if ANode = nil then
     Exit;
 
   AddTraceEntry('visit', ANode, APin, AContext);
-
-  if FPauseRequested then
-  begin
-    FPauseRequested := False;
-    FIsPaused := True;
-    Result := True;
-  end;
-
-  var BP := FindBreakpoint(ANode, APin);
-  if (not Result) and (BP <> nil) and BP.Enabled then
-  begin
-    Inc(BP.HitCount);
-    if (BP.Condition = '') or EvaluateCondition(BP, AContext) then
+  var HitBreakpoint: TBreakpoint := nil;
+  FControlLock.Enter;
+  try
+    if (APin = nil) and FPauseRequested then
     begin
+      FPauseRequested := False;
       Result := True;
+    end;
+
+    var BP := FindBreakpoint(ANode, APin);
+    if (BP <> nil) and BP.Enabled then
+    begin
+      Inc(BP.HitCount);
+      if EvaluateCondition(BP, AContext) then
+      begin
+        Result := True;
+        HitBreakpoint := BP;
+      end;
+    end;
+
+    if (APin = nil) and not Result then
+      case FStepMode of
+        TDebugStepMode.StepInto: Result := True;
+        TDebugStepMode.StepOver: Result := FExecutionStack.Count <= FStepDepth;
+      end;
+
+    if Result then
+    begin
+      FStepMode := TDebugStepMode.None;
+      FPausedDepth := FExecutionStack.Count;
+      if (APin <> nil) and (FPausedDepth > 0) and
+        (FExecutionStack[FPausedDepth - 1].Node = ANode) then
+        Dec(FPausedDepth);
       FIsPaused := True;
-      if Assigned(FOnBreakpointHit) then
-        FOnBreakpointHit(BP, AContext);
+      // Arm the wait before publishing the pause or accepting a resume command.
+      FResumeEvent.ResetEvent;
     end;
+  finally
+    FControlLock.Leave;
   end;
 
-  if (not Result) and (FStepMode <> TDebugStepMode.None) then
+  if Result then
   begin
-    case FStepMode of
-      TDebugStepMode.StepInto:
-        begin
-          Result := True;
-          FIsPaused := True;
-          FStepMode := TDebugStepMode.None;
-        end;
-      TDebugStepMode.StepOver:
-        if FExecutionStack.Count <= FStepDepth then
-        begin
-          Result := True;
-          FIsPaused := True;
-          FStepMode := TDebugStepMode.None;
-        end;
-    end;
-  end;
-
-  if Result and Assigned(FOnPaused) then
-  begin
-    FResumeEvent.ResetEvent;
-    FOnPaused(ANode, APin, AContext);
-    while FResumeEvent.WaitFor(50) <> wrSignaled do
+    UpdateWatches(AContext);
+    if (HitBreakpoint <> nil) and Assigned(FOnBreakpointHit) then
+      FOnBreakpointHit(HitBreakpoint, AContext);
+    if Assigned(FOnPaused) then
+    begin
+      FOnPaused(ANode, APin, AContext);
+      while FResumeEvent.WaitFor(50) <> wrSignaled do
+        CheckThreadStopped;
       CheckThreadStopped;
-    CheckThreadStopped;
-    // Resume this exact stack frame instead of unwinding it through an exception.
-    Result := False;
+      Result := False;
+    end;
   end;
 end;
 
 end.
-
